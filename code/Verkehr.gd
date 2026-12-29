@@ -22,6 +22,7 @@ class Wagen:
 	var roll:=0.
 	var width:=.89
 	var extent:=2.05
+	var radii:=Vector2.ZERO
 	var driver
 	var npc_id:=1
 	var far_model
@@ -70,6 +71,7 @@ class Wagen:
 		suspension=-minf(.046,impulse*.0052)
 		collision_hold=4.2
 	func bounds():
+		radii=FAHRWERK.RADII[key]
 		width=FAHRWERK.MODES[key][1]
 		extent=FAHRWERK.MODES[key][2]
 		mass=FAHRWERK.MODES[key][0]
@@ -568,7 +570,7 @@ func detail_for(car,d:float,dt:float):
 			car.model.add_child(car.driver)
 			car.driver.create(k,car.npc_id)
 			car.driver.place(car.key)
-		if car.driver and not car.stationary:car.driver.tick(dt,d,car.steering*2.)
+		if car.driver and not car.stationary:car.driver.tick(dt,d,car.steering*2.,car.speed,.057*car.steering*car.speed*car.speed)
 	if car.driver:car.driver.visible=close and not car.stationary
 	if car.front_lights:car.front_lights.visible=(k.night>.24 or k.wetter.regen) and not car.stationary
 
@@ -631,13 +633,13 @@ func run(dt:float):
 	var player:Vector2=b.where()
 	if b.driver:
 		b.driver.visible=b.driving and not b.cockpit
-		if b.driver.visible:b.driver.tick(dt,33.,b.motor.lock)
+		if b.driver.visible:b.driver.tick(dt,33.,b.motor.lock,b.speed,b.motor.lateral_g)
 	for a in dismounted:
 		a.visible=a.flat().distance_squared_to(player)<2450.
 		if a.visible and not a.dead:step_away(a,player,dt)
 	if delivery and delivery.model.visible and delivery!=active:
 		delivery.yielding=maxf(0.,delivery.yielding-dt)
-		if delivery.driver.visible:delivery.driver.tick(dt,player.distance_squared_to(delivery.pos),0.)
+		if delivery.driver.visible:delivery.driver.tick(dt,player.distance_squared_to(delivery.pos),0.,-delivery.speed if service.phase=="back" else delivery.speed)
 	if not service.active:
 		refresh(player)
 		return

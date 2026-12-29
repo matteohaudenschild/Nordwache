@@ -21,6 +21,7 @@ var relay:=0
 var engine_pitch:=.75
 var volume:=.64
 var gate_big:=false
+var wiper_side:=-1
 const LEVELS={"rangieren":-26,"knall":-8,"wechsel":-15,"treffer":-12,"hieb":-15,"metall":-20,"stein":-16,"tuer":-10,"klick":-15,"ok":-21,"nein":-19,"tor":-14,"radio":-17,"stopp":-13,"hupe":-22}
 
 func source(clip:AudioStream=null,level:=-22.) -> AudioStreamPlayer:
@@ -33,8 +34,12 @@ func source(clip:AudioStream=null,level:=-22.) -> AudioStreamPlayer:
 	return player
 
 func build():
-	for key in ["blech","schramme","fahrbahn","schlupf","kante","rangieren","knall","wechsel","treffer","hieb","metall","stein","regen","stadt","leerlauf","regendach","antrieb","motor","rollen","tor","hupe","klick","stopp","ok","nein","tuer","radio","tritt0","tritt1","tritt2","tritt3"]:
+	for key in ["wischauf","wischab","blech","schramme","fahrbahn","schlupf","kante","rangieren","knall","wechsel","treffer","hieb","metall","stein","regen","stadt","leerlauf","regendach","antrieb","motor","rollen","tor","hupe","klick","stopp","ok","nein","tuer","radio","tritt0","tritt1","tritt2","tritt3"]:
 		clips[key]=load("res://audio/"+key+".wav")
+	for surface in ["sohle","nass"]:
+		for i in 6:
+			var key=surface+str(i)
+			clips[key]=load("res://audio/"+key+".wav")
 	for i in 12: players.append(source())
 	background=source(clips["stadt"],-24.)
 	rain=source(clips["regen"],-80.)
@@ -86,8 +91,42 @@ func impact(b):
 		custom("blech",-5.-18.*(1.-ratio),pitch*(1.119-.317*ratio))
 		if ratio>.52:custom("kante",-15.,pitch*.73)
 
+# Die Wendepunkte der beiden Aufnahmen liegen etwa 0,79 s nach Beginn.
+# Die Animationsphase gibt den Einsatz vor, damit beide auch bei wechselnder
+# Fahrgeschwindigkeit oder beim Zurückschalten ins Cockpit zusammenpassen.
+func wipers(b,inside:bool):
+	if not inside or quiet or (not b.k.wetter.regen and b.sweep<=0.):
+		wiper_side=-1
+		return
+	var direction=int(b.sweep>=.5)
+	if direction==wiper_side:return
+	wiper_side=direction
+	var fraction:float=b.sweep*2.-float(direction)
+	if fraction>.17:return
+	var part=players[index]
+	part.stream=clips.wischauf if direction==0 else clips.wischab
+	part.pitch_scale=1.58*b.wiper_rate()
+	part.volume_db=-11.6 if direction==0 else -15.1
+	part.play(fraction*.79)
+	index=(index+1)%players.size()
+
+func foot_contact(s,b,landed:bool):
+	var sprint:float=b.run_amount
+	var pitch:float=.956+.084*sprint+.024*sin(float(b.step_count)*1.76)
+	if s.in_booth():
+		custom("tritt"+str(b.step_count%4),-25. if not landed else -21.,pitch)
+		return
+	var surface="nass" if s.k.wetter.regen else "sohle"
+	var gain=(-20.6 if s.k.wetter.regen else -17.8)+2.4*sprint
+	if landed:
+		custom(surface+str((b.step_count+1)%6),gain+1.6,pitch*.884)
+		custom("tritt0",-25.,.827)
+	else:
+		custom(surface+str(b.step_count%6),gain,pitch)
+
 func update(s,b,dt:float,playing:bool,menu:bool):
 	var in_car:bool=b.driving and playing
+	wipers(b,in_car and b.cockpit)
 	if in_car and not quiet and relay!=b.indicators.changed:
 		relay=b.indicators.changed
 		var tap=players[index]
@@ -141,11 +180,8 @@ func update(s,b,dt:float,playing:bool,menu:bool):
 	var rain_gain=-31. if not playing else -28. if shelter else -12.
 	rain.volume_db=lerpf(rain.volume_db,rain_gain if s.k.wetter.regen else -80.,blend*.62)
 	background.volume_db=lerpf(background.volume_db,-27. if menu else -33. if not playing else -24. if in_car or s.in_booth() else -18.,blend)
-	if playing and b.step_count!=last_step and not in_car:
-		play("tritt"+str(b.step_count%4))
+	if playing and not in_car and (b.land_count>last_land or (b.step_count>last_step and b.grounded)):
+		foot_contact(s,b,b.land_count>last_land)
 	last_step=b.step_count
-	if playing and b.land_count>last_land and not in_car:
-		play("tritt0")
-		play("tritt2")
 	last_land=b.land_count
 	gate_big=(b.where().distance_to(s.TRUCK_GATE)<5.22 or b.driving)

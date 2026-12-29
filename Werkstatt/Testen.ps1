@@ -5,6 +5,7 @@ param(
     [switch]$Bildschirm,
     [switch]$MitDienst,
     [switch]$Messung,
+    [switch]$Fuhrpark,
     [ValidateRange(15,3600)][int]$Verkehr = 120
 )
 $ErrorActionPreference = 'Stop'
@@ -45,8 +46,9 @@ function Invoke-GameCheck([string]$name, [string]$extras = '', [bool]$display = 
     Write-Output ("Bestanden in {0:N1} s" -f $time.Elapsed.TotalSeconds)
 }
 Invoke-GameCheck 'Import'
-foreach ($name in 'Fahrtest','Dynamik','Kurve','Abprall','Bedienung','Spielstand','Strassen','Grafik') { Invoke-GameCheck $name }
+foreach ($name in 'Fahrtest','Dynamik','Kurve','Kontur','Abprall','Bedienung','Spielstand','Torwache','Strassen','Grafik') { Invoke-GameCheck $name }
 Invoke-GameCheck 'Fernverkehr' "$Verkehr"
+if ($Fuhrpark) { Invoke-GameCheck 'AlleAutos' }
 if ($MitDienst) { Invoke-GameCheck 'Dienst' }
 if ($Bildschirm) { Invoke-GameCheck 'Menues' '' $true }
 if ($Messung) { Invoke-GameCheck 'Messung' '1' $true }

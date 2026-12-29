@@ -1,5 +1,6 @@
 extends Node3D
 # Positionen in der Draufsicht liegen in der XZ-Ebene. Längen in Metern.
+const CONTACT=preload("res://code/Kontakt.gd")
 const SPAWN=Vector2(2.59,21.32)
 const STELLPLATZ=Vector2(8.43,16.31)
 const VEHICLE_RADIUS=.897
@@ -377,7 +378,7 @@ func space(p:Vector2,r:float,vehicle:=false) -> bool:
 	if p.distance_squared_to(guest_pos)<(r+.271)*(r+.271):return false
 	for car in street_cars:
 		var v=p-car.pos
-		if absf(v.dot(car.axis))<car.extent+r and absf(v.cross(car.axis))<car.width+r:return false
+		if CONTACT.near_body(v,car.axis,car.width,car.extent,car.radii,r):return false
 	var tile=Vector2i((p/CELL).floor())
 	for i in grid.get(tile,[]):
 		if not vehicle and i<k.heights.size() and k.heights[i]<=minf(.873,altitude+.04):continue
@@ -387,9 +388,7 @@ func space(p:Vector2,r:float,vehicle:=false) -> bool:
 	return true
 
 func touches_car(p:Vector2,r:float) -> bool:
-	var local_p:=(p-car_pos).rotated(car_angle)
-	var span=Vector2(motor.half_width,motor.half_length)
-	return in_box(local_p,r,Rect2(-span,span*2.))
+	return CONTACT.near_body(p-car_pos,forward(car_angle),motor.half_width,motor.half_length,motor.radii,r)
 
 func clearance(p:Vector2,a:float) -> bool:
 	var offset:=forward(a)*1.153
@@ -459,12 +458,15 @@ func step(dt:float):
 	update_visuals()
 	update_view(dt)
 
+func wiper_rate()->float:
+	return .596+minf(.225,absf(speed)*.016) if k.wetter.regen else .792
+
 func drive(wish:Vector2,dt:float):
 	if k.wetter.regen:
-		sweep=fposmod(sweep+dt*(.596+minf(.225,absf(speed)*.016)),1.)
+		sweep=fposmod(sweep+dt*wiper_rate(),1.)
 		rain_time=fposmod(rain_time+dt,1080.)
 	elif sweep>.0:
-		sweep=fposmod(sweep+dt*.792,1.)
+		sweep=fposmod(sweep+dt*wiper_rate(),1.)
 		if sweep<.025:sweep=0.
 	look_delay-=dt
 	if look_delay<0. and abs(speed)>.45:

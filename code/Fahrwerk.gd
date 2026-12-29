@@ -4,13 +4,18 @@ extends RefCounted
 # Godot Easy Vehicle Physics (MIT, siehe Lizenzen.txt), an XZ und SI angepasst.
 const CONTACT=preload("res://code/Kontakt.gd")
 const RATIOS=[3.68,2.13,1.42,1.03,.82,.68]
+# Aus den Silhouetten der Blender-Modelle auf Höhe der Stoßfänger.
+# Je Karosserie der vordere und der hintere Radius in Metern.
+const RADII={"dienst":Vector2(.395,.277),"0":Vector2(.387,.269),"1":Vector2(.376,.228),
+	"2":Vector2(.469,.269),"3":Vector2(.342,.218),"4":Vector2(.321,.087)}
+var radii:=Vector2(.395,.277)
 const MODES={
-	"dienst":[1315.,.886,2.037,265.,.632,.56,2.09,.312,.33],
-	"0":[1175.,.884,2.039,208.,.639,.58,2.04,.297,.31],
-	"1":[1540.,.883,2.164,308.,.596,.56,2.23,.292,.36],
-	"2":[1455.,.886,2.137,285.,.605,.54,2.15,.269,.34],
-	"3":[1745.,.891,2.143,324.,.577,.555,2.62,.341,.41],
-	"4":[2150.,.964,2.236,332.,.546,.587,3.47,.378,.42]}
+	"dienst":[1315.,.900,2.069,265.,.632,.56,2.09,.312,.33],
+	"0":[1175.,.900,2.063,208.,.639,.58,2.04,.297,.31],
+	"1":[1540.,.880,2.181,308.,.596,.56,2.23,.292,.36],
+	"2":[1455.,.876,2.206,285.,.605,.54,2.15,.269,.34],
+	"3":[1745.,.887,2.164,324.,.577,.555,2.62,.341,.41],
+	"4":[2150.,.973,2.291,332.,.546,.587,3.47,.378,.42]}
 var mass:=1315.
 var half_width:=.886
 var half_length:=2.04
@@ -76,6 +81,7 @@ var protect:=false
 
 func setup(key:String,hubs:Array):
 	var m=MODES[key]
+	radii=RADII[key]
 	mass=m[0]
 	half_width=m[1]
 	half_length=m[2]
@@ -270,7 +276,7 @@ func bounce(b,n:Vector2,depth:float,hit:Vector2,other=null,curb:=false):
 	var arm:float=hit.cross(n)
 	var relative=motion
 	var approach=motion.dot(n)+arm*angular
-	var point=hit-n*(half_width*absf(n.dot(right))+half_length*absf(n.dot(forward)))
+	var point=hit-n*CONTACT.reach(right,forward,half_width,half_length,radii,-n)
 	var arm_b:=0.
 	var tangent=n.orthogonal()
 	var lever_b:=0.
@@ -332,10 +338,11 @@ func bounce(b,n:Vector2,depth:float,hit:Vector2,other=null,curb:=false):
 		pedal=0.
 		foot_brake=.37
 
-func box(b,center:Vector2,side:Vector2,dir:Vector2,width:float,length:float,other=null):
+func box(b,center:Vector2,side:Vector2,dir:Vector2,width:float,length:float,other=null,circle:=0.):
 	var delta:Vector2=b.car_pos-center
 	if absf(delta.x)>2.7+absf(side.x)*width+absf(dir.x)*length or absf(delta.y)>2.7+absf(side.y)*width+absf(dir.y)*length:return
-	var frame=CONTACT.manifold(delta,right,forward,half_width,half_length,side,dir,width,length)
+	var edge:Vector2=other.radii if other!=null else Vector2(circle,circle)
+	var frame=CONTACT.manifold(delta,right,forward,half_width,half_length,side,dir,width,length,radii,edge)
 	if frame.z<=0.:return
 	var n=Vector2(frame.x,frame.y)
 	bounce(b,n,frame.z,n.orthogonal()*frame.w,other)
@@ -421,9 +428,9 @@ func contacts(b):
 		box(b,rect.get_center(),Vector2.RIGHT,Vector2.UP,.5*rect.size.x,.5*rect.size.y)
 	for rect in b.dynamic_boxes:
 		box(b,rect.get_center(),Vector2.RIGHT,Vector2.UP,.5*rect.size.x,.5*rect.size.y)
-	if b.guest_pos.distance_squared_to(b.car_pos)<8.6:box(b,b.guest_pos,Vector2.RIGHT,Vector2.UP,.29,.29)
+	if b.guest_pos.distance_squared_to(b.car_pos)<8.6:box(b,b.guest_pos,Vector2.RIGHT,Vector2.UP,.29,.29,null,.29)
 	for p in b.walkers:
-		if p.distance_squared_to(b.car_pos)<8.6:box(b,p,Vector2.RIGHT,Vector2.UP,.235,.235)
+		if p.distance_squared_to(b.car_pos)<8.6:box(b,p,Vector2.RIGHT,Vector2.UP,.235,.235,null,.235)
 	for other in b.street_cars:
 		if other.pos.distance_squared_to(b.car_pos)>29.:continue
 		box(b,other.pos,Vector2(-other.axis.y,other.axis.x),other.axis,other.width,other.extent,other)

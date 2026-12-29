@@ -47,6 +47,7 @@ var note:=""
 var note_until:=0.
 var note_start:=0.
 var note_time:=0.
+var hint_state:=[]
 var boxes:Dictionary={}
 var graphics:Dictionary={}
 var generated_pin:=""
@@ -106,7 +107,11 @@ func change(key:String):
 	book_scroll=0
 	queue_redraw()
 
+func current_action() -> Array:
+	return [s.duty,s.phase,s.guest_index,b.driving,s.small_open,s.big_open,s.drive_i]
+
 func notify(message:String,kind:String):
+	if kind=="info":hint_state=current_action()
 	note=message
 	note_kind=kind
 	note_time=7.1 if kind=="funk" else 4.65
@@ -118,6 +123,8 @@ func update(dt:float):
 	msec+=dt
 	if ui!="spiel" and ui!="cctv" and ui!="report":
 		note_until+=dt
+	if note_kind=="info" and note_until>msec and hint_state!=current_action():
+		note_until=0.
 	var shown:=note_until>msec and note!=""
 	if shown!=active_toast:
 		active_toast=shown
@@ -656,10 +663,10 @@ func hud():
 			draw_arc(MID,21.,-PI/2,-PI/2+TAU*s.hold,48,TURQ,4.,true)
 			draw_arc(MID,21.,-PI/2+TAU*s.hold,PI*1.5,48,Color("071726cc"),4.,true)
 	var p=s.prompt()
-	if not p.is_empty() and not (b.driving and p[0]=="car" and s.phase!="finish"):
+	if not p.is_empty() and p[0]!="wait" and not (b.driving and p[0]=="car" and s.phase!="finish"):
 		var label:String=p[2]
 		var tw=SEMI.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
-		var py:float=599 if not b.driving else 572
+		var py:float=599 if not b.driving else (688 if b.cockpit else 572)
 		card(720-(tw+87.)/2,py,tw+87,55,Color("081824ef"),8,Color("51717e"))
 		var shortcut="T" if p[1]=="R" and g.kit.tool==1 else p[1]
 		if b.pad.preferred:shortcut={"E":"Y","T":"B","G":">","R":"LS" if b.driving else "B"}.get(p[1],p[1])

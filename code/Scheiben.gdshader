@@ -37,5 +37,8 @@ void fragment(){
  EMISSION=(.51+.57*surf)*light*vec3(.694,.846,.927)*(.947-regen*.13);
  ROUGHNESS=.146;
  SPECULAR=.41;
- ALPHA=min(.971,.317+.591*surf+regen*.034+beads*.284);
+ // Bei senkrechtem Blick bleibt die vordere Seitenscheibe klarer.
+ float front_window=1.-smoothstep(.54,.91,local.z);
+ float tint=.348-.112*front_window*(1.-.33*spaet);
+ ALPHA=min(.971,tint+(.905-tint)*surf+regen*.034+beads*.284);
 }

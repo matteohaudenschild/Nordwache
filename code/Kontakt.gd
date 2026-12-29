@@ -28,33 +28,79 @@ func touches(p:Vector2,axis:Vector2,side:Vector2,w:float,l:float,other)->bool:
 		if absf(delta.dot(n))>=absf(axis.dot(n))*l+absf(side.dot(n))*w+absf(other.axis.dot(n))*other.extent+absf(orth.dot(n))*other.width:return false
 	return true
 
-# Liefert Normale, Überdeckung und Hebelarm des Kontakts auf beiden Rechtecken.
-# Wir projizieren die gemeinsame Fläche auf die Tangente der flachsten Trennung.
-static func manifold(delta:Vector2,side:Vector2,axis:Vector2,width:float,length:float,across:Vector2,along:Vector2,w:float,l:float)->Vector4:
+# Die vier abgerundeten Ecken sind Kreisbögen. Vorne und hinten können
+# sie unterschiedliche Radien haben. Beide bleiben innerhalb der Karosserie.
+static func reach(side:Vector2,axis:Vector2,width:float,length:float,radii:Vector2,outward:Vector2)->float:
+	var f=outward.dot(axis)
+	var r=radii.x if f>0. else radii.y
+	return (width-r)*absf(side.dot(outward))+(length-r)*absf(f)+r
+
+# Kreis gegen gerundete Außenhaut, auch für den Weg zwischen zwei Stoßfängern.
+static func near_body(d:Vector2,axis:Vector2,width:float,length:float,radii:Vector2,body:float)->bool:
+	var v=d.dot(axis)
+	var u=absf(d.cross(axis))
+	if absf(v)>=length+body or u>=width+body:return false
+	var r=radii.x if v>0. else radii.y
+	var dx=maxf(0.,u-width+r)
+	var dz=maxf(0.,absf(v)-length+r)
+	return dx*dx+dz*dz<(r+body)*(r+body)
+
+# Hebelarm des auf die Kontakttangente projizierten Stützpunkts.
+static func corner(side:Vector2,axis:Vector2,width:float,length:float,radii:Vector2,outward:Vector2)->Vector2:
+	var f=outward.dot(axis)
+	var r=radii.x if f>0. else radii.y
+	return signf(outward.dot(side))*side*(width-r)+signf(f)*axis*(length-r)
+
+# Liefert Normale von B nach A, Eindringtiefe und Kontaktpunkt längs der
+# Tangente. Die teureren Tests zwischen den Kreisbögen laufen nur nach den
+# vier Achsentests. Gerade Flanken und Wände behalten ihre volle Reichweite.
+static func manifold(delta:Vector2,side:Vector2,axis:Vector2,width:float,length:float,across:Vector2,along:Vector2,w:float,l:float,radii:=Vector2.ZERO,other:=Vector2.ZERO)->Vector4:
 	var normal=Vector2.ZERO
 	var depth=INF
 	for a in [side,axis,across,along]:
 		var projection:float=delta.dot(a)
-		var r=width*absf(a.dot(side))+length*absf(a.dot(axis))
-		var r2=w*absf(a.dot(across))+l*absf(a.dot(along))
-		var penetration=r+r2-absf(projection)
+		var n:Vector2=a if projection>0. else -a
+		if absf(projection)>=width*absf(a.dot(side))+length*absf(a.dot(axis))+w*absf(a.dot(across))+l*absf(a.dot(along)):return Vector4.ZERO
+		var penetration=reach(side,axis,width,length,radii,-n)+reach(across,along,w,l,other,n)-absf(projection)
 		if penetration<=0.:return Vector4.ZERO
 		if penetration<depth:
 			depth=penetration
-			normal=a if projection>0. else -a
+			normal=n
+	if radii!=Vector2.ZERO or other!=Vector2.ZERO:
+		# Für den Übergang von einer Flanke zur nächsten ist auch die Verbindung
+		# der beiden Bogenmittelpunkte eine mögliche Trennachse.
+		for fa in [-1.,1.]:
+			var ra:float=radii.x if fa>0. else radii.y
+			var nose:Vector2=delta+axis*(fa*(length-ra))
+			for sa in [-1.,1.]:
+				var center:Vector2=nose+side*(sa*(width-ra))
+				var u=center.dot(across)
+				var v=center.dot(along)
+				var rb=other.x if v>0. else other.y
+				var x=absf(u)-w+rb
+				var z=absf(v)-l+rb
+				# Im Bereich einer Kante reicht der obige Achsentest.
+				if x<=0. or z<=0.:continue
+				var toward:Vector2=across*(signf(u)*x)+along*(signf(v)*z)
+				if toward.dot(axis)*fa>0. or toward.dot(side)*sa>0.:continue
+				var size=toward.length()
+				var overlap=ra+rb-size
+				if overlap<=0.:return Vector4.ZERO
+				# Am Übergang zu einer Geraden unterscheiden sich die
+				# Tiefen oft nur um ein Rundungsbit. Der Kreisbogen liefert
+				# dort die stetige Normale, auch bei vertauschter Reihenfolge.
+				if overlap<depth+.000002 and size>.000001:
+					depth=overlap
+					normal=toward/size
 	var tangent=normal.orthogonal()
 	var offset=-tangent.dot(delta)
-	var width_a=absf(side.dot(tangent))*width+absf(axis.dot(tangent))*length
-	var width_b=absf(across.dot(tangent))*w+absf(along.dot(tangent))*l
-	var lo=maxf(-width_a,offset-width_b)
-	var hi=minf(width_a,offset+width_b)
+	var lo=maxf(-reach(side,axis,width,length,radii,-tangent),offset-reach(across,along,w,l,other,-tangent))
+	var hi=minf(reach(side,axis,width,length,radii,tangent),offset+reach(across,along,w,l,other,tangent))
 	var lever=(lo+hi)*.5
 	if absf(normal.dot(side))<.998 and absf(normal.dot(axis))<.998:
-		var corner=-signf(normal.dot(side))*side*width-signf(normal.dot(axis))*axis*length
-		lever=clampf(tangent.dot(corner),lo,hi)
+		lever=clampf(tangent.dot(corner(side,axis,width,length,radii,-normal)),lo,hi)
 	elif absf(normal.dot(across))<.998 and absf(normal.dot(along))<.998:
-		var vertex=signf(normal.dot(across))*across*w+signf(normal.dot(along))*along*l
-		lever=clampf(offset+tangent.dot(vertex),lo,hi)
+		lever=clampf(offset+tangent.dot(corner(across,along,w,l,other,normal)),lo,hi)
 	if absf(lever)<.115:lever=0.
 	return Vector4(normal.x,normal.y,depth,lever)
 
@@ -75,22 +121,22 @@ func limits(b,car,p:Vector2,yaw:float)->bool:
 				if absf(d.x)>absf(a.x)+absf(x.x)+.5*rect.size.x or absf(d.y)>absf(a.y)+absf(x.y)+.5*rect.size.y:continue
 				if absf(d.dot(axis))>car.extent+.5*axis.abs().dot(rect.size):continue
 				if absf(d.dot(side))>car.width+.5*side.abs().dot(rect.size):continue
-				return false
+				if manifold(d,side,axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,.5*rect.size.x,.5*rect.size.y,car.radii).z>0.:return false
 	for rect in b.dynamic_boxes:
 		if b.in_box(p,car.width,rect) or b.in_box(p+a*.63,car.width,rect) or b.in_box(p-a*.63,car.width,rect):return false
 	for walker in b.walkers:
 		var r=walker-p
-		if absf(r.dot(axis))<car.extent+.23 and absf(r.dot(side))<car.width+.23:return false
+		if near_body(r,axis,car.width,car.extent,car.radii,.23):return false
 	return true
 
 func transfer(car,other,p:Vector2,axis:Vector2,side:Vector2)->Vector2:
 	if car==other or p.distance_squared_to(other.pos)>27.:return p
-	var frame=manifold(p-other.pos,side,axis,car.width,car.extent,Vector2(-other.axis.y,other.axis.x),other.axis,other.width,other.extent)
+	var frame=manifold(p-other.pos,side,axis,car.width,car.extent,Vector2(-other.axis.y,other.axis.x),other.axis,other.width,other.extent,car.radii,other.radii)
 	if frame.z==0.:return p
 	var normal=Vector2(frame.x,frame.y)
 	var tangent=normal.orthogonal()
 	p+=normal*(frame.z+.0002)
-	var size=car.width*absf(normal.dot(side))+car.extent*absf(normal.dot(axis))
+	var size=reach(side,axis,car.width,car.extent,car.radii,-normal)
 	var a=tangent*frame.w-normal*size
 	var b=p+a-other.pos
 	var rel:Vector2=car.drift-other.drift-other.axis*other.speed-a.orthogonal()*car.spin+b.orthogonal()*other.spin

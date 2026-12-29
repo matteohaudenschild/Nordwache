@@ -485,7 +485,7 @@ func valid_access(p:Vector2) -> bool:
 func prompt() -> Array:
 	if b.driving:
 		if duty==6 and drive_i==1 and b.car_pos.distance_to(DRIVE[1])<6.2 and absf(b.speed)<.44:return ["radio","R","Standort melden"]
-		if b.car_pos.distance_to(TRUCK_GATE)<10.3 and not (duty==6 and drive_i==3):return ["big","G","Zufahrt "+("schließen" if big_open else "öffnen")]
+		if b.car_pos.distance_to(TRUCK_GATE)<10.3 and not (duty==6 and drive_i==3):return gate_action(true,"G")
 		if absf(b.speed)<.5:return ["car","E","Aussteigen"]
 		return []
 	if duty==1 and phase=="check" and b.pos.distance_to(GUEST)<2.57 and outside():
@@ -508,11 +508,11 @@ func prompt() -> Array:
 		if i>=0 and b.pos.distance_to(PATROL[i])<2.024:
 			return ["scan","E","Lesegerät scannen  ·  halten"]
 	if b.pos.distance_to(ADDRESS)<2.94 and b.pos.x<7.59:
-		return ["small","E","Personentor "+("schließen" if small_open else "öffnen")]
+		return gate_action(false,"E")
 	var gate_dist:=minf(b.pos.distance_to(Vector2(14.27,12)),b.pos.distance_to(Vector2(21.22,12)))
 	if gate_dist<2.61 or b.pos.distance_to(TRUCK_GATE)<2.51:
 		if duty==5 and phase=="check":return ["cargo","E","Lieferung prüfen"]
-		return ["big","E","Zufahrt "+("schließen" if big_open else "öffnen")]
+		return gate_action(true,"E")
 	var nearby=traffic.nearby_car()
 	if nearby:return ["car","E",traffic.message(nearby)]
 	if duty==0:return ["radio","R","Dienstbeginn melden"]
@@ -526,7 +526,7 @@ func interact():
 			hint(why)
 		else:
 			tone.emit("tuer")
-			if duty==6 and (phase=="finish" or (drive_i==3 and b.car_pos.distance_to(DRIVE[3])<=4.26)):
+			if duty==6 and drive_i==3 and b.car_pos.distance_to(DRIVE[3])<=4.26:
 				change(7,"report")
 				success("Streifenfahrt beendet und Fahrzeug abgestellt")
 			checkpoint.emit()
@@ -536,6 +536,7 @@ func interact():
 		return
 	var action=current[0]
 	match action:
+		"wait":hint(current[2])
 		"radio":send_radio()
 		"visitor","cargo":
 			instant_feedback=""
@@ -732,16 +733,34 @@ func gate_occupied(large:bool) -> bool:
 		if b.in_box(b.car_pos+b.forward(b.car_angle)*j*1.153,.98,zone):return true
 	return false
 
+# Die Anzeige und der Schalter verwenden dieselbe Freigabe. Während jemand
+# das Tor benutzt, entsteht keine irreführende Aufforderung zum Schließen.
+func gate_lock(large:bool) -> String:
+	if large:
+		if duty==5:
+			if phase=="check":return "Zuerst den Lieferschein an der Sprechanlage prüfen."
+			if phase in ["enter","unload","back"]:return "Die Zufahrt wird noch vom Lieferwagen benutzt."
+			if phase=="close" and not big_open:return "Die Zufahrt schließt."
+		if big_open and gate_occupied(true):return "Die Fahrspur am Tor ist belegt."
+	else:
+		if duty==1:
+			if phase=="check" and outside() and not small_open:return "Erst die Ausweiskontrolle abschließen."
+			if phase=="reject":return "Warte, bis die Person den Eingang verlassen hat."
+			if phase=="enter":return "Lass die Person zuerst eintreten."
+			if phase=="close" and not small_open:return "Das Personentor schließt."
+		if small_open and gate_occupied(false):return "Der Torbereich ist belegt. Geh einen Schritt zur Seite."
+	return ""
+
+func gate_action(large:bool,button:String) -> Array:
+	var blocked:=gate_lock(large)
+	if not blocked.is_empty():return ["wait","",blocked]
+	if large:return ["big",button,"Zufahrt "+("schließen" if big_open else "öffnen")]
+	return ["small",button,"Personentor "+("schließen" if small_open else "öffnen")]
+
 func toggle_small():
-	if duty==1:
-		if (phase=="check" and outside() and not small_open) or phase=="reject":
-			hint("Erst die Ausweiskontrolle abschließen.")
-			return
-		if phase=="enter":
-			hint("Lass die Person zuerst eintreten.")
-			return
-	if small_open and gate_occupied(false):
-		hint("Der Torbereich ist belegt. Geh einen Schritt zur Seite.")
+	var blocked:=gate_lock(false)
+	if not blocked.is_empty():
+		hint(blocked)
 		return
 	small_open=not small_open
 	if duty==1 and phase=="approved" and small_open:
@@ -754,14 +773,9 @@ func toggle_big():
 	if b.where().distance_to(TRUCK_GATE)>10.36:
 		hint("Die Fernbedienung funktioniert in der Nähe der Zufahrt.")
 		return
-	if duty==5 and phase=="check":
-		hint("Zuerst den Lieferschein an der Sprechanlage prüfen.")
-		return
-	if duty==5 and phase in ["enter","unload","back"]:
-		hint("Die Zufahrt wird noch vom Lieferwagen benutzt.")
-		return
-	if big_open and gate_occupied(true):
-		hint("Die Fahrspur am Tor ist belegt.")
+	var blocked:=gate_lock(true)
+	if not blocked.is_empty():
+		hint(blocked)
 		return
 	big_open=not big_open
 	if duty==5 and phase=="approved" and big_open:phase="enter"
@@ -924,7 +938,11 @@ func tick_cargo(dt:float):
 				checkpoint.emit()
 
 func tick_drive(dt:float):
-	if not b.driving or phase=="finish":return
+	if not b.driving:return
+	if phase=="finish":
+		if b.car_pos.distance_to(DRIVE[3])<=4.26 and absf(b.speed)<.5:return
+		phase="road"
+		checkpoint.emit()
 	if b.car_pos.distance_to(DRIVE[drive_i])<6.18 and (drive_i==0 or drive_i==2):
 		success(ROAD_NAMES[drive_i]+" · Streckenpunkt passiert")
 		drive_i+=1
@@ -932,6 +950,7 @@ func tick_drive(dt:float):
 	elif drive_i==3 and b.car_pos.distance_to(DRIVE[3])<=4.2 and absf(b.speed)<.35:
 		phase="finish"
 		hint("Fahrzeug steht. Steige mit E aus.")
+		checkpoint.emit()
 
 func tick(dt:float):
 	time+=dt

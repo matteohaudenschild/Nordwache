@@ -1,4 +1,4 @@
-Sicherheit Nord Simulator 3.0.0   /   Bildmaterial, Modelle, Ton und Software
+Sicherheit Nord Simulator 3.0.1   /   Bildmaterial, Modelle, Ton und Software
 
 Spielwelt und Referenzen
 
@@ -155,7 +155,8 @@ https://tevy.dev/models/black-steel-street-bollard
 Ton
 
 Stadtatmosphäre, Regen, Regen auf dem Fahrzeugdach, Leerlauf, Motor unter
-Last, Abrollgeräusch, Blechkontakt und Schleifen wurden mit Sound für das
+Last, Abrollgeräusch, Scheibenwischer, Schritte auf trockenen und nassen Pflastersteinen,
+Blechkontakt und Schleifen wurden mit Sound für das
 Spiel erzeugt und für die Wiedergabe im Spiel bearbeitet. Die übrigen
 Spieleffekte entstehen in den lokalen C++-Programmen.
 

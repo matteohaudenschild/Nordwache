@@ -1,5 +1,5 @@
 SICHERHEIT NORD SIMULATOR
-Objektschutz in Berlin   /   Windows x64   /   Version 3.0.0
+Objektschutz in Berlin   /   Windows x64   /   Version 3.0.1
 
 Spiel starten, teilen und aktualisieren
 
@@ -105,6 +105,8 @@ Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
 • Ein Anstoß kann Karosserie und Fahrtrichtung verändern und einen anderen
   Wagen verschieben. Ein Streifen an einem Hindernis kostet weniger Tempo
   als ein frontaler Aufprall. Die Karosserie zeigt bis zu zwei Dellen.
+  Beim Rangieren folgen die Kontakte der Rundung der Stoßfänger. Vorn
+  und hinten fällt diese Rundung je nach Fahrzeug unterschiedlich aus.
 • Bremse im Dienst rechtzeitig auf 20 km/h herunter. Für zu schnelles
   Fahren, Zusammenstöße und rote Ampeln kannst du Punkte verlieren.
 • Zum Aussteigen musst du anhalten. Falls beide Türen blockiert sind,
@@ -229,8 +231,10 @@ Die Grafikautomatik senkt bei anhaltend niedriger Bildrate Details wie
 Schatten und Spiegel. Bei stabiler Leistung kehrt sie schrittweise bis zu
 deiner gewählten Grafikstufe zurück. Unter „Kamera und Leistung“ lässt
 sie sich abschalten. Die Bildschirmauflösung bleibt immer unverändert.
-Mit F4 oder in den Einstellungen kannst du Regen auswählen. In der schnellen
-Grafikstufe werden nasse Oberflächen vereinfacht dargestellt.
+Mit F4 oder in den Einstellungen kannst du Regen auswählen. Im Cockpit hörst
+du die Scheibenwischer. Draußen ändern sich die Schrittgeräusche.
+
+Die schnelle Grafikstufe vereinfacht die Darstellung nasser Oberflächen.
 Beim ersten Start und beim ersten Wechsel von Licht oder Wetter kann
 das Vorbereiten der Grafik einige Sekunden dauern.
 

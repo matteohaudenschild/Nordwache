@@ -47,9 +47,9 @@ Der Bericht `Fahrzeug.json` und die Protokolle stehen neben der kopierten `.upro
 ```powershell
 $env:GODOT4 = 'C:\Godot\Godot_v4.7.2-stable_win64.exe'
 .\Werkstatt\Testen.ps1
-.\Werkstatt\Testen.ps1 -MitDienst -Bildschirm -Messung -Verkehr 600
+.\Werkstatt\Testen.ps1 -MitDienst -Fuhrpark -Bildschirm -Messung -Verkehr 600
 ```
 
-Der erste Aufruf testet unter anderem den Fahrzeugwechsel, Insassen, Bremswege, Kollisionen, Lenkung, Einparkhilfe, Eingaben, Speicherstände und Grafikautomatik. Der zweite ergänzt drei vollständige Schichten, echte Menübilder, eine Bildratenmessung und zehn simulierte Minuten Verkehr. Für die beiden Grafiktests muss ein Bildschirmtreiber mit Direct3D 11 verfügbar sein. Die Tests schicken simulierte Eingaben an Godot. Ein angeschlossenes Gamepad ist nicht erforderlich.
+Der erste Aufruf testet unter anderem den Fahrzeugwechsel, Insassen, Bremswege, Kollisionen, Lenkung, Einparkhilfe, Eingaben, Speicherstände und Grafikautomatik. `Torwache.gd` prüft die Freigabe und das Schließen beider Tore sowie das Parken am Dienstende. `Kontur.gd` prüft aus allen Winkeln, ob ein runder Poller die vorderen und hinteren Stoßfängerecken berührt. Anschließend berechnet der Test 12.000 Fahrzeugpaare mit vorgegebenem Abstand und wechselnder Orientierung. Der zweite Aufruf ergänzt drei vollständige Schichten, echte Menübilder, eine Bildratenmessung und zehn simulierte Minuten Verkehr. Mit `-Fuhrpark` prüft er zusätzlich den Ein- und Ausstieg an jedem geparkten und fahrenden Auto im freien Spiel. Für die beiden Grafiktests muss ein Bildschirmtreiber mit Direct3D 11 verfügbar sein. Die Tests schicken simulierte Eingaben an Godot. Ein angeschlossenes Gamepad ist nicht erforderlich.
 
 Die Tests laufen mit getrennten Testdaten. Die Bildratenmessung vergleicht feste Einstellungen auf **Ausgewogen** bei 1152 × 648 Pixeln. Andere Programme und die Auslastung der Grafikkarte beeinflussen die Ergebnisse. Die Protokolle stehen in `.build\Protokolle`.
