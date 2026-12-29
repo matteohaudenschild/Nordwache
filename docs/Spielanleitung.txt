@@ -1,0 +1,189 @@
+NORDWACHE
+Objektschutz-Simulator   /   Windows   /   Version 2.1.0
+
+Spiel starten, teilen und aktualisieren
+
+Entpacke die ganze ZIP mit „Alle extrahieren“ in einen eigenen Ordner.
+Öffne darin Nordwache.exe. Das Spiel läuft offline unter Windows x64.
+Lass Nordwache-Update.exe, die beiden Textdateien und Nordwache.manifest
+neben der Spieldatei. Damit kannst du Updates und neue ZIPs prüfen.
+
+• Wähle im Hauptmenü „Teilen & Updates“ und dann „ZIP erstellen“.
+  Wähle den Speicherort und gib die erzeugte ZIP weiter. Sie enthält nur
+  die fünf freigegebenen Dateien. Deine Einstellungen, Sicherungen und
+  Spielstände bleiben bei dir. Das Erstellen kann etwas dauern.
+
+• Mit „Update-Programm öffnen“ beendest du das Spiel und öffnest die
+  Verwaltung. Du kannst auch direkt Nordwache-Update.exe starten.
+  Erst wenn du „Updates suchen“ oder „Link kopieren“ anklickst, fragt
+  das Programm GitHub nach der neuesten öffentlichen Version. Mit
+  „Link kopieren“ erhältst du dann den dauerhaften Downloadlink.
+  GitHub-Ziel ist matteohaudenschild/Nordwache.
+
+• Ist eine neue Version verfügbar, kannst du sie per Klick installieren.
+  Bei privaten oder noch nicht veröffentlichten Versionen wählst du
+  „Update-ZIP auswählen“ und öffnest die erhaltene ZIP direkt. Zum
+  Aktualisieren musst du sie vorher nicht entpacken.
+
+• Vor dem Austausch werden die Paket-Signatur und alle enthaltenen Dateien
+  geprüft. Nur neuere Versionen werden installiert. Die alte Version liegt
+  anschließend im Spielordner unter „Sicherung …“. Nutze bei Bedarf die
+  dortige Nordwache.exe. Beide Versionen nutzen denselben Spielstand.
+  Bei einer Unterbrechung durch Stromausfall entpacke die letzte intakte
+  ZIP in einen neuen Ordner. Eigene Dateien im Spielordner bleiben erhalten.
+
+Das Update-Programm verwendet das in Windows enthaltene .NET Framework 4.8.
+Windows kann bei selbst erstellten Programmen einen unbekannten Herausgeber
+anzeigen. Die interne Paketprüfung ersetzt keine Windows-Herausgebersignatur.
+Beziehe schon die erste ZIP aus einer Quelle, der du vertraust.
+
+
+Dein erster Dienst
+
+Öffne Nordwache.exe. Wähle die Früh- oder Spätschicht und klicke auf
+„Dienst antreten“. Du bist mit dem Rufnamen Nord 21 vor der Botschaft
+des Königreichs Saudi-Arabien eingeteilt. Drücke R, um dich bei der
+Leitstelle zu melden. Geh auf die erste Person am Eingang zu. Wenn die
+Einblendung erscheint, öffnest du die Besucherkontrolle mit E.
+
+Du möchtest direkt fahren? Wähle „Freies Spiel“, geh zum weiß-petrolfarbenen
+Wagen vor dem Eingang und drücke E. Mit C siehst du den Wagen von außen.
+Der freie Dienst ändert deinen gespeicherten Schichtfortschritt nicht.
+
+Die Stadt erkunden
+
+Der fiktive Stadtteil misst 462 × 468 Meter. Die größeren Straßen ergeben
+zusammen rund 5,4 Kilometer. Zwischen Stadtpark, Galerie und Südufer
+liegen mehrere Plätze, eine Promenade und vier Brücken über den Kanal.
+Die Umgebung greift Eindrücke aus dem Berliner Tiergartenviertel auf.
+
+• Im freien Spiel öffnest du mit M die Stadtkarte. Wähle ein Ziel rechts
+  oder klicke direkt auf die Karte. Mit M kehrst du ins Spiel zurück.
+• Gelb markiert dein Ziel. Der türkisfarbene Pfeil zeigt deinen Standort,
+  der blaue Punkt den geparkten Dienstwagen. Am Kartenrand siehst du die
+  Richtung, in der ein weiter entferntes Ziel liegt.
+• Hinterm Steuer folgt die gelbe Linie den Straßen und Brücken. Liegt das
+  Ziel abseits einer Straße, gehst du die letzten Meter zu Fuß. Die Zahl
+  am Ziel ist die Entfernung in Luftlinie. Die Karte plant beim Fahren neu.
+• Auch wenn du das Auto stehen lässt, findest du es über „Dienstwagen“
+  auf der Karte wieder. Mit „Ziel entfernen“ löschst du die Markierung.
+• In der Schicht führt die Karte zum aktuellen Auftrag. In der Nähe der
+  Botschaft kannst du zwischen Stadtkarte und Objektansicht wechseln.
+• 29 zusätzliche Autos fahren im freien Spiel auf fünf Rundstrecken.
+  Die bewertete Streifenfahrt bleibt frei von diesem Verkehr.
+
+
+Bedienung
+
+   WASD oder Pfeiltasten       Gehen, im Auto fahren
+   Maus                        Umsehen
+   Rechte Maustaste halten     Zielen oder genauer hinsehen
+   Rechtsklick im Wagen        Blick zentrieren
+   Umschalttaste halten        Sprinten
+   Leertaste zu Fuß            Springen, auch im Sprint
+   E                           Interagieren, Tor bedienen, ein- und aussteigen
+   E gedrückt halten           Lesegerät beim Kontrollgang scannen
+   1                           Pistole ziehen
+   2                           Schlagstock nehmen
+   3 oder Q                    Funkgerät nehmen, Waffe wegstecken
+   Mausrad                     Ausrüstung wechseln
+   Linke Maustaste             Einmal schießen oder zuschlagen
+   R                           Pistole nachladen, sonst funken
+   T                           Mit jeder Ausrüstung funken
+   F                           Taschenlampe oder Scheinwerfer
+   M                           Lageplan mit Ziel, Torstatus und Fahrzeug
+   Tab                         Wachbuch und Auftrag
+   F1                          Tastenübersicht
+   F4                          Zwischen trockenem Wetter und Regen wechseln
+   F11                         Zwischen Fenster und Vollbild wechseln
+   Esc                         Dialog schließen oder Spiel pausieren
+
+   W und S im Auto             Gas geben, bremsen, bei Stillstand rückwärts
+   A und D im Auto             Lenken
+   Leertaste im Auto           Handbremse
+   C                           Zwischen Cockpit und Außenkamera wechseln
+   G                           Zufahrt in der Nähe fernbedienen
+   H                           Hupen
+
+Das Menü bedienst du mit der Maus oder mit Pfeiltasten und Eingabe.
+An den Monitoren kannst du mit 1, 2 und 3 die Ansicht wechseln.
+
+
+Ausrüstung und Spielfiguren
+
+Die Pistole hat ein Magazin mit 15 Schuss. Klicke für jeden Schuss einmal.
+Halte die rechte Maustaste, um zu zielen. Mit R lädst du nach. Ist das
+Magazin leer, beginnt der nächste Klick den Magazinwechsel. Die Anzeige
+unten rechts zeigt die verbleibende Munition. Der Schlagstock funktioniert
+in unmittelbarer Nähe. Aus dem Auto heraus ist beides deaktiviert.
+
+Oberflächen wie Asphalt, Metall oder Wasser reagieren auf Treffer. Spuren
+auf beweglichen Objekten können sich mit ihnen bewegen. Die Spielwelt ist
+nicht vollständig zerstörbar. Spielfiguren reagieren auf Treffer und können
+nach mehreren Treffern sterben. Ihre Lebenspunkte sind nicht sichtbar.
+Beim Neustart des freien Spiels sind die Figuren wieder da.
+
+Verletzt du in einer bewerteten Schicht eine Person, endet die Schicht
+und das Spiel wechselt automatisch in den freien Modus. Über Esc und
+„Zum Hauptmenü“ kannst du den zuletzt gesicherten Stand mit „Dienst
+fortsetzen“ erneut öffnen. Das freie Spiel wird nicht gespeichert.
+
+
+Was dich in der Schicht erwartet
+
+• Am Eingang vergleichst du die vorgelegten Ausweise mit der Terminliste.
+  Bei einer Rückfrage unterstützt dich dein Kollege Philipp. Für berechtigte
+  Personen öffnest du das Tor und schließt es nach dem Durchgang wieder.
+
+• Im Hof erreichst du die Torwache über die offene Seitentür. Sieh dir
+  die Kamerabilder am Schreibtisch an und melde den Fund über Funk.
+
+• Beim Kontrollgang erfasst du vier Lesegeräte. Auf dem Weg kann eine
+  Gefahrenstelle auftauchen. Stell das Warnschild auf und ruf den Hausdienst.
+
+• An der Fahrzeugzufahrt überprüfst du den Lieferschein. Der Lieferwagen
+  braucht für die Ein- und Ausfahrt eine freie Fahrspur.
+
+• Für die Streifenfahrt holst du den Dienstwagen. Folge den gelben Markierungen
+  auf der Karte. Halte an der Nordallee für die Funkmeldung an. Nach der
+  Rückkehr parkst du vor der Wache und übergibst das Wachbuch am Pult.
+
+Die Schicht läuft ohne Zeitdruck. Die Uhr springt zwischen den Abschnitten
+weiter. Ausweisangaben, Kontrollfälle und Fundorte wechseln. Du startest mit
+100 Punkten. Korrekturen und Fahrfehler kosten Punkte. Die Bewertung und
+deinen Bestwert siehst du am Ende.
+
+
+Speichern und Hilfe
+
+Während der Schicht speichert das Spiel lokal bei wichtigen Aktionen, beim
+Pausieren und in kurzen Abständen. Über „Dienst fortsetzen“ steigst du
+wieder ein. Der Wagen steht beim Laden still. Bevor „Neue Schicht“ einen
+offenen Spielstand ersetzt, erscheint eine Rückfrage.
+
+Die Spielstände und Einstellungen liegen unter
+%APPDATA%\Godot\app_userdata\Nordwache
+
+Bleibt ein Tor offen, tritt zur Seite und lass den Durchgang frei.
+Wenn ein Fahrmanöver blockiert wird, halte an, wechsle mit C die Ansicht
+und fahre vorsichtig zurück. In den Einstellungen kannst du auch die
+Mausgeschwindigkeit ändern, das Funkgerät ausblenden oder die Grafik anpassen.
+Die Einstellung „Ausgewogen“ ist für diesen PC vorgesehen. Bei Rucklern
+hilft „Schnell“. „Fein“ nutzt Kantenglättung und aufwendigere Spiegelungen.
+Mit F4 oder in den Einstellungen kannst du Regen auswählen. In der schnellen
+Grafikstufe werden nasse Oberflächen vereinfacht dargestellt.
+Beim ersten Start und beim ersten Wechsel von Licht oder Wetter kann
+das Vorbereiten der Grafik einige Sekunden dauern.
+
+Das Spiel läuft offline. Godot, C++ und die Editoren brauchst du nur zum
+Bearbeiten oder erneuten Bauen. Unter Projekte\Nordwache findest du
+die Quelldateien und die Hinweise zur Bearbeitung.
+
+
+Zum Szenario
+
+Dies ist ein inoffizielles, fiktives Spiel. Die äußere Gestaltung und
+das Fahrzeug orientieren sich an den bereitgestellten Fotos. Gebäudeinneres,
+Wege, Figuren, Kamerabilder und Dienstabläufe sind für das Spiel erfunden.
+Die Funktexte erscheinen auf Deutsch im Bild. Alle Personen sind Spielfiguren.
+Die Namen und Kennzeichen dienen allein der Darstellung im Spiel.

@@ -1,4 +1,7 @@
-Nordwache 2.1.0   /   Projekt und Build
+Nordwache   /   Projekt und Build
+
+Für eine Kopie von GitHub siehe zuerst README.md. Die folgende Übersicht
+beschreibt die vollständige lokale Entwicklungsumgebung.
 
 Zum Bearbeiten auf diesem PC öffnest du „Im Editor oeffnen.cmd“ oder wählst
 im Startfenster „Nordwache bearbeiten“. F5 startet die Szene. Die Spielwelt
@@ -69,8 +72,8 @@ audio/regen.wav      Regengeräusch mit überblendeten Schleifenenden
 fonts/               Barlow, Barlow Condensed und IBM Plex Mono mit OFL
 
 Die technischen Lizenzen liegen in Nordwache\Lizenzen.txt neben der EXE.
-Das Spiel ist eine private, inoffizielle Simulation. Vor einer öffentlichen
-Veröffentlichung die Verwendung von Namen, Wappen und Logos prüfen.
+Das Spiel ist eine inoffizielle Simulation. Die Beschreibung der Materialien
+und die Lizenzhinweise stehen auch in der Lizenzen.txt des Quellprojekts.
 
 
 Erneut bauen
