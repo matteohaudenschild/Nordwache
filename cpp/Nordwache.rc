@@ -1,0 +1,30 @@
+#include <winver.h>
+LANGUAGE 0x07,0x01
+1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/Nordwache.ico"
+1 VERSIONINFO
+ FILEVERSION @teile@,0
+ PRODUCTVERSION @teile@,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040704B0"
+  BEGIN
+   VALUE "FileDescription", "Nordwache - Objektschutz-Simulator\0"
+   VALUE "FileVersion", "@stand@\0"
+   VALUE "ProductName", "Nordwache\0"
+   VALUE "ProductVersion", "@stand@\0"
+   VALUE "OriginalFilename", "Nordwache.exe\0"
+   VALUE "InternalName", "Nordwache\0"
+   VALUE "Comments", "Erstellt mit Godot 4.7.2\0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0407, 1200
+ END
+END

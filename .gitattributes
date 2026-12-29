@@ -1,0 +1,14 @@
+* text=auto
+*.cmd text eol=crlf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.godot text eol=lf
+*.nord binary
+*.hdr binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.wav binary
+*.ttf binary

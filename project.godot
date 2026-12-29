@@ -1,0 +1,43 @@
+; Nordwache
+config_version=5
+
+[application]
+config/name="Nordwache"
+config/description="Sicherheit Nord – Objektschutz-Simulator"
+config/version="2.1.0"
+run/main_scene="res://Nordwache.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/max_fps=60
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.023, 0.066, 0.102, 1)
+config/icon="res://art/icon.svg"
+
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=810
+window/size/window_width_override=1152
+window/size/window_height_override=648
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/energy_saving/keep_screen_on=true
+window/vsync/vsync_mode=0
+window/dpi/allow_hidpi=true
+
+[filesystem]
+import/blender/enabled=false
+
+[audio]
+driver/enable_input=false
+
+[physics]
+3d/physics_engine="GodotPhysics3D"
+common/physics_ticks_per_second=60
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+gl_compatibility/driver.windows="opengl3_angle"
+lights_and_shadows/directional_shadow/size=2048
+textures/default_filters/use_nearest_mipmap_filter=false
+textures/default_filters/anisotropic_filtering_level=2
+environment/defaults/default_clear_color=Color(0.065, 0.11, 0.14, 1)

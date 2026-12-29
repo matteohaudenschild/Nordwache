@@ -1,0 +1,102 @@
+Nordwache 2.1.0   /   Projekt und Build
+
+Zum Bearbeiten auf diesem PC öffnest du „Im Editor oeffnen.cmd“ oder wählst
+im Startfenster „Nordwache bearbeiten“. F5 startet die Szene. Die Spielwelt
+wird erst beim Start aus den lokalen Modelldaten geladen. Deshalb zeigt
+die Bearbeitungsansicht anfangs nur den Hauptknoten.
+
+Die Windows-Fassung liegt zwei Verzeichnisse höher unter Nordwache.
+Sie enthält die Spielressourcen und läuft eigenständig. Das Menü „Teilen &
+Updates“ findet Nordwache-Update.exe im selben Ordner. Für Veröffentlichungen
+verwende das benachbarte Projekt Nordwache-Release. Nur ein dort erstelltes
+Paket enthält die zur Version passende Signatur. Bauen.cmd baut allein das
+Spiel. Ein lokaler Neubau erfordert deshalb auch eine neue Paketfreigabe.
+
+
+Aufbau des Spiels
+
+Nordwache.tscn       Startszene
+code/Spiel.gd        Eingabe, Hauptmenü, Optionen und lokale Spielstände
+code/Bewegung.gd     Ego-Kamera, Kollisionen, Lenkung, Räder und Spiegel
+code/Schicht.gd      Fiktive Schicht, Gastlisten, Rundgang und Auswertung
+code/Anzeige.gd      Menüs, Wachbuch, Anzeigen und Karten
+code/Zeiger.gd       Zielmarkierung und beweglicher Kartenpfeil
+code/Kulisse.gd      Aufbau der Szene, Tageslicht und Materialien
+code/Figur.gd        Verhalten, Reaktionen und interne Lebenspunkte
+code/Darsteller.gd   Skelett, Bekleidung und drei Detailstufen für Nahmodelle
+code/Stadtplan.gd    Mitlaufende Karte und A*-Suche auf dem Straßennetz
+code/Verkehr.gd      Fünf Fahrstrecken und Fahrzeugabstände im freien Spiel
+code/Ausruestung.gd  Handmodelle, Waffenwechsel, Zielen, Nachladen und Aktionen
+code/Treffer.gd      Kollisionsabfrage, Spuren, Partikel und Treffergeräusche
+code/Wetter.gd       Regen und Reflexionen auf nassem Boden
+code/Funk.gd         Umgebungsgeräusche und positionsabhängige Rückmeldungen
+code/Testlauf.gd     Drei Schichten und Funktionstest des freien Spiels
+
+Die Stadtgeometrie, Beschriftungen, Lichtkarte und kurze Spielgeräusche
+werden vor dem Export durch C++20-Programme erzeugt. Die Spiellogik ist in GDScript
+geschrieben. Die Laufzeitumgebung ist Godot 4.7.2 mit dem Kompatibilitäts-
+Renderer über ANGLE und Direct3D 11. Die Stadt, Fahrzeuge und Ausrüstung wurden für dieses Spiel
+modelliert. Die bekleideten Spielfiguren nutzen MakeHuman-Daten. Die
+Fotovorlagen sind für den Spielstart nicht erforderlich.
+
+cpp/Geometrie.hpp    Formen, Flächen und eigenes Modelldatenformat
+cpp/Botschaft.hpp    Fassade, Eingänge, Empfang und Wachraum
+cpp/Stadt.hpp        Straßen, Leuchten und Bäume
+cpp/Viertel.hpp      Stadtblöcke, Plätze und Stadtgrenze
+cpp/Quartier.hpp     Straßennetz, Markierungen, Haltestellen und Leuchten
+cpp/Haeuser.hpp      Gebäudetypen, Geschäfte, Dächer und Balkone
+cpp/Baeume.hpp       Baumkronen, Äste und Entfernungsstufen
+cpp/Park.hpp         Park, Brunnen und Kunst im öffentlichen Raum
+cpp/Ufer.hpp         Wasser, Uferwege, Schiffe und Brücken
+cpp/Lichtplan.hpp    Umgebungsverdeckung, Lichtkegel und Fahrspuren
+cpp/Strassenauto.hpp Fernmodelle für parkende und fahrende Autos
+cpp/Auto.hpp         Karosserie und Räder
+cpp/Lichter.hpp      Fahrzeugbeleuchtung und Cockpit
+cpp/Personen.hpp     Gliedmaßen, Gesichter, Kleidung und Ausweise
+cpp/Ausruestung.hpp  Handfunkgerät, Lieferwagen und bewegliche Objekte
+cpp/Spielgeraete.hpp Handmodelle, Pistole, Schlagstock und Partikel
+cpp/Texturen.cpp     Muster, Schilder, Wappen und Beschriftungen
+cpp/Klang.hpp        Spiel- und Fahrzeuggeräusche
+cpp/Spielinfo.cpp    Symbol und Versionsangaben der eigenen Exportvorlage
+cpp/Bau.cpp          Zusammensetzen und Speichern der Spieldaten
+art/stadt.nord       Generierte Modellgruppen und Kollisionsrechtecke
+art/licht.nord       Vorberechnete Beleuchtung des Untergrunds
+pbr/                 Lokale Foto-, Normal- und Materialkarten, Panoramen
+personen/            Sechs angepasste, bekleidete Figuren und ihre Texturen
+code/*.gdshader      Oberflächen, Fenster, Lack, Wasser, Regen und Licht
+audio/stadt.wav      Für dieses Spiel erzeugte Stadtatmosphäre
+audio/regen.wav      Regengeräusch mit überblendeten Schleifenenden
+fonts/               Barlow, Barlow Condensed und IBM Plex Mono mit OFL
+
+Die technischen Lizenzen liegen in Nordwache\Lizenzen.txt neben der EXE.
+Das Spiel ist eine private, inoffizielle Simulation. Vor einer öffentlichen
+Veröffentlichung die Verwendung von Namen, Wappen und Logos prüfen.
+
+
+Erneut bauen
+
+• Bei Änderungen an Skripten oder Shadern kannst du direkt F5 verwenden.
+• Für die C++-Modelle und das fertige Windows-Spiel öffne Bauen.cmd.
+  Das Skript überschreibt die generierten Texturen, Effekte, stadt.nord,
+  licht.nord und die lokale Nordwache.exe. Schließe vorher das laufende Spiel.
+  Änderungen an generierten Dateien deshalb im Generator vornehmen.
+• Die importierten Ressourcen in pbr/ und personen/ sind Teil des Projekts.
+  Die reduzierten Figuren wurden einmalig mit Blender erstellt und liegen
+  einsatzbereit im Projekt. Die Originalfotos, Blender und Internetzugang
+  werden für einen Neubau nicht benötigt.
+• Der Build verwendet Clang++ im Benutzerkonto oder die mitgelieferte
+  LLVM-MinGW-Werkzeugkette. CMake und Ninja erstellen drei Programme im
+  Arbeitsordner work\nord\cpp-build außerhalb des Projektordners.
+• Für den Export bleiben die Verzeichnisse Tools\Godot und
+  Tools\GodotTemplate an ihrem bisherigen Ort. Die Exportvorlage in
+  Tools bleibt unverändert. Den manuellen Godot-Export kannst du auch
+  mit der voreingestellten normalen Vorlage durchführen.
+
+Direkter Test in einer Eingabeaufforderung im Ordner der Windows-Fassung
+
+    Nordwache.exe --headless --log-file selbsttest.log -- --selbsttest
+
+Der Test benutzt die Schicht- und Bewegungslogik, fährt die Runde,
+prüft die Lesestellen und schließt die Übergabe ab. Anschließend testet er
+Sprint, Sprung, Ausrüstung, Treffer, Regen und Navigation. Er verändert
+den gespeicherten Dienst nicht. Im Protokoll steht bei Erfolg „Selbsttest OK“.
