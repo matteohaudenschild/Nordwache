@@ -5,18 +5,64 @@ const STELLPLATZ=Vector2(8.43,16.31)
 const VEHICLE_RADIUS=.897
 const PHILIPP=Vector2(12.16,8.48)
 var k
+var motor=preload("res://code/Fahrwerk.gd").new()
+var traffic
+var traces=preload("res://code/Radrillen.gd").new()
+var car_key:="dienst"
+var fov_offset:=0
+var shake:=2
+var steer_speed:=100
+var invert:=false
+var body_shell:=Node3D.new()
+var parked_keys=[]
+var driver
+var driver_hold:=0.
+var previous_pos:=SPAWN
+var previous_angle:=-PI*.5
+var previous_height:=0.
+var last_place:=STELLPLATZ
+var look_grace:=0.
+var coyote:=0.
+var indicators=preload("res://code/Blinker.gd").new()
+var optics=preload("res://code/Fahrblick.gd").new()
+var chase_dist:=5.82
+var chase_angle:=-PI*.5
+var previous_bob:=0.
+var graphics_track:=false
+const TRANSFER:=.394
+var transfer:=0.
+var door_side:=-1.
+var last_visual_mode:=0
+var view_distance:=0.
+var last_launch:=0.
 var camera:=Camera3D.new()
 var torch:=SpotLight3D.new()
 var car:=Node3D.new()
+var exterior_shadow:MeshInstance3D
 var body:MeshInstance3D
 var brake_lights:MeshInstance3D
+var seat_delta:=Vector3.ZERO
+var lamp_halos:MeshInstance3D
+var lights_road:MeshInstance3D
+var speed_display:=-1
+var gear_display:=-10
+var lamp_display:=-1
 var seats:MeshInstance3D
 var mirrors:=SubViewport.new()
 var rear_cam:=Camera3D.new()
 var mirror_wait:=0.0
 var hands=[]
+var gloves=[]
+var sleeves=[]
+var last_grip:=-9.
 var needles=[]
 var cabin_quality:=1
+var windshield:MeshInstance3D
+var wipers=[]
+var sweep:=.0
+var rain_time:=.0
+var wiper_base=Basis(Vector3.RIGHT,.977)
+var last_drop:=-1.
 var steering:MeshInstance3D
 var beams:=SpotLight3D.new()
 var wheels: Array[MeshInstance3D]=[]
@@ -44,6 +90,7 @@ var throttle:=0.
 var slowing:=false
 var sens:=1.0
 var dynamic_boxes: Array[Rect2]=[]
+var walkers:Array[Vector2]=[]
 var guest_pos:=Vector2(500,500)
 var obstacles: Array[Rect2]=[]
 var collided:=false
@@ -53,6 +100,7 @@ var paused:=false
 var zoom:=false
 var free_mode:=false
 var stop_cause:=""
+var pad=preload("res://code/Gamepad.gd").new()
 var test_commands:=false
 var commands:=Vector2.ZERO
 var hide_hands:=false
@@ -104,6 +152,7 @@ func support(p:Vector2,r:float) -> float:
 	return floor_y
 
 func reset_walk():
+	coyote=0.
 	altitude=0.
 	upspeed=0.
 	landing=0.
@@ -150,6 +199,8 @@ func where() -> Vector2:
 
 func build(world):
 	k=world
+	add_child(traces)
+	traces.create()
 	obstacles=k.obstacles.duplicate()
 	add_child(camera)
 	camera.near=.042
@@ -167,21 +218,34 @@ func build(world):
 	torch.spot_attenuation=.88
 	torch.visible=false
 	add_child(car)
-	body=k.put("wagen",Vector3.ZERO,0.,car)
-	for x in [-.779,.779]:
-		for z in [-1.269,1.211]:
-			wheels.append(k.put("rad",Vector3(x,.321,z),PI if x<0 else 0.,car))
-	brake_lights=k.put("bremslicht",Vector3.ZERO,0.,car)
-	seats=k.put("cockpit",Vector3.ZERO,0.,car)
-	steering=k.put("lenkrad",Vector3(-.386,.837,-.289),0.,seats)
+	car.add_child(body_shell)
+	body=k.put("wagen",Vector3.ZERO,0.,body_shell)
+	lamp_halos=k.flotte.lamps(body,"dienst")
+	motor.setup(car_key,k.flotte.hubs[car_key])
+	for center in k.flotte.hubs["dienst"]:
+		wheels.append(k.put("rad",center,PI if center.x<0. else 0.,car))
+	brake_lights=k.put("bremslicht",Vector3.ZERO,0.,body_shell)
+	k.put("standschatten",Vector3.ZERO,0.,car)
+	lights_road=k.put("lichtkegel_auto",Vector3.ZERO,0.,car)
+	seats=k.put("cockpit",Vector3.ZERO,0.,body_shell)
+	steering=k.put("lenkrad",Vector3(-.377,.835,-.252),0.,seats)
 	for j in 2:
 		var s=j*2-1
 		var joint=Node3D.new()
 		seats.add_child(joint)
 		joint.position=steering.position
-		k.put("hand_l" if j==0 else "hand_r",Vector3(s*.183,.03,.004),0.,joint)
+		gloves.append(k.put("hand_l" if j==0 else "hand_r",Vector3(s*.183,.03,.004),0.,joint))
+		sleeves.append(k.put("aermel",steering.position,0.,seats))
 		hands.append(joint)
-		needles.append(k.put("nadel",Vector3(-.465 if j==0 else -.292,.847,-.395),0.,seats))
+		needles.append(k.put("nadel",Vector3(-.49128 if j==0 else -.26272,.826,-.438),0.,seats))
+	windshield=k.put("frontscheibe",Vector3.ZERO,0.,seats)
+	windshield.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for offset in [-.724,-.024]:
+		var blade=k.put("wischer",Vector3(offset,.905,-1.046),0.,seats)
+		blade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wipers.append(blade)
+	k.cabin_shadows(car)
+	exterior_shadow=k.shadow_shape(car,"parkauto0")
 	add_mirrors()
 	car.add_child(beams)
 	beams.position=Vector3(0,.68,-2.16)
@@ -201,15 +265,67 @@ func build(world):
 	update_view(0.0)
 
 func parked(p:Vector2,a:float):
-	var civil=k.put("zivil",xyz(p),a)
+	var key=str(parked_list.size()%4)
+	parked_keys.append(key)
+	var civil=k.put("parknah"+key,xyz(p),a)
+	civil.name="zivil"
 	parked_list.append(civil)
-	for x in [-.779,.779]:
-		for z in [-1.269,1.211]: k.put("rad",Vector3(x,.321,z),PI if x<0 else 0.,civil)
-	var dims=Vector2(4.086,1.776) if abs(sin(a))>.5 else Vector2(1.776,4.086)
-	obstacles.append(Rect2(p-.5*dims,dims))
+	k.car_image(civil,key)
+	civil.visibility_range_end=108.
+func select_car(key:String):
+	car_key=key
+	seat_delta={
+		"dienst":Vector3.ZERO,"0":Vector3.ZERO,"1":Vector3(.007,.012,-.032),
+		"2":Vector3(.0,-.013,-.024),"3":Vector3(-.011,.142,-.013),
+		"4":Vector3(-.104,.356,-.632)}[key]
+	seats.position=seat_delta
+	var accents={"dienst":"b9d1da","0":"bcc4cc","1":"cec3b1","2":"a8b8ce","3":"b5bebd","4":"a9b0bf"}
+	for label in ["velours","zierleiste"]:
+		k.materials[label].set_shader_parameter("farbton",Color(accents[key]))
+	k.materials.instrumente.set_shader_parameter("dienst",key=="dienst")
+	k.materials.lenker.albedo_texture=load("res://art/lenker.png") if key=="dienst" else load("res://art/neutral.png")
+	var anchors=k.flotte.hubs[key]
+	motor.setup(key,anchors)
+	indicators.reset()
+	body.mesh=k.meshes["wagen" if key=="dienst" else "verkehr"+key]
+	body.name="wagen" if key=="dienst" else "zivil"
+	lamp_halos.mesh=k.flotte.glare(key)
+	exterior_shadow.mesh=k.meshes["parkauto"+("0" if key=="dienst" else key)]
+	for i in wheels.size():
+		wheels[i].position=anchors[i]
+		wheels[i].mesh=k.meshes["rad" if key=="dienst" else "rad"+key]
+	turn_wheel=0.
+	beams.position=Vector3(0,.68,-motor.half_length-.124)
+	steer=0.
+	speed=0.
+	throttle=0.
+	slowing=false
+	handbrake=false
+	auto_stop=0.
+	stop_cause=""
+	collision_timer=0.
+	last_place=car_pos
+	previous_angle=car_angle
+	chase_angle=car_angle
+
 
 func reset():
+	traces.reset()
+	transfer=0.
 	reset_walk()
+	select_car("dienst")
+	cockpit=true
+	sweep=0.
+	rain_time=0.
+	last_drop=-1.
+	look_delay=0.
+	car_look=0.
+	car_pitch=0.
+	collided=false
+	mirror_wait=0.
+	chase_dist=5.82
+	driver_hold=0.
+	graphics_track=false
 	pos=SPAWN
 	car_pos=STELLPLATZ
 	yaw=-.304
@@ -227,10 +343,12 @@ func reset():
 	zoom=false
 	auto_stop=0
 	dynamic_boxes.clear()
+	walkers.clear()
 	update_visuals()
 	update_view(0.0)
 
 func look(m:Vector2):
+	if invert:m.y=-m.y
 	if driving:
 		car_look=clampf(car_look-.00265*m.x*sens,-1.62 if cockpit else -PI,1.62 if cockpit else PI)
 		car_pitch=clampf(car_pitch-.00227*m.y*sens,-.48,.4)
@@ -259,7 +377,7 @@ func space(p:Vector2,r:float,vehicle:=false) -> bool:
 	if p.distance_squared_to(guest_pos)<(r+.271)*(r+.271):return false
 	for car in street_cars:
 		var v=p-car.pos
-		if absf(v.dot(car.axis))<2.11+r and absf(v.cross(car.axis))<.926+r:return false
+		if absf(v.dot(car.axis))<car.extent+r and absf(v.cross(car.axis))<car.width+r:return false
 	var tile=Vector2i((p/CELL).floor())
 	for i in grid.get(tile,[]):
 		if not vehicle and i<k.heights.size() and k.heights[i]<=minf(.873,altitude+.04):continue
@@ -270,28 +388,45 @@ func space(p:Vector2,r:float,vehicle:=false) -> bool:
 
 func touches_car(p:Vector2,r:float) -> bool:
 	var local_p:=(p-car_pos).rotated(car_angle)
-	return in_box(local_p,r,Rect2(-.936,-2.08,1.872,4.115))
+	var span=Vector2(motor.half_width,motor.half_length)
+	return in_box(local_p,r,Rect2(-span,span*2.))
 
 func clearance(p:Vector2,a:float) -> bool:
 	var offset:=forward(a)*1.153
 	return space(p,VEHICLE_RADIUS,true) and space(p+offset,VEHICLE_RADIUS,true) and space(p-offset,VEHICLE_RADIUS,true)
 
 func step(dt:float):
+	previous_pos=pos
+	transfer=maxf(0.,transfer-dt)
+	previous_height=altitude-landing
+	previous_angle=car_angle
+	last_place=car_pos
+	previous_bob=walk_phase
+	graphics_track=true
 	collided=false
 	collision_timer=maxf(0.,collision_timer-dt)
 	auto_stop=maxf(0.,auto_stop-dt)
 	var wish:=commands
 	if not test_commands:
 		wish=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))-float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
-		handbrake=Input.is_key_pressed(KEY_SPACE)
+		handbrake=Input.is_key_pressed(KEY_SPACE) or pad.handbrake
+		if pad.device>=0:
+			pad.update(self,dt)
+			var axes=pad.move_axis(driving)
+			if absf(wish.x)<.001:wish.x=axes.x
+			if absf(wish.y)<.001:wish.y=axes.y
 	if driving:
 		drive(wish,dt)
 	else:
-		var fast=run_held if test_commands else Input.is_key_pressed(KEY_SHIFT)
+		var fast=run_held if test_commands else (Input.is_key_pressed(KEY_SHIFT) or pad.running)
 		var rushing=fast and not zoom and wish.length_squared()>.04
 		var goal=(right(yaw)*wish.x+forward(yaw)*wish.y).limit_length(1.)*(SPRINT if rushing else (1.63 if zoom else SCHRITT))
-		velocity=goal if grounded else velocity.move_toward(goal,dt*11.4)
-		if grounded and jump_buffer>0.:
+		var rate=40.5 if goal.is_zero_approx() else (33.4 if rushing else 34.8)
+		if grounded:coyote=.081
+		else:coyote=maxf(0.,coyote-dt)
+		velocity=velocity.move_toward(goal,dt*(rate if grounded else 11.4))
+		if (grounded or coyote>.0) and jump_buffer>0.:
+			coyote=0.
 			grounded=false
 			upspeed=5.9
 			jump_buffer=0.
@@ -308,7 +443,7 @@ func step(dt:float):
 		var floor_y=support(pos,.282)
 		if altitude<=floor_y and upspeed<=0.:
 			if not grounded and upspeed< -2.35:
-				landing=clampf(-upspeed*.014,.02,.128)
+				landing=clampf(-upspeed*.0097,.017,.089)
 				land_count+=1
 			altitude=floor_y
 			upspeed=0.
@@ -319,51 +454,38 @@ func step(dt:float):
 		walk_amount=lerpf(walk_amount,float(grounded and moved>.0001),1.-exp(-dt*12.))
 		if grounded:walk_phase+=moved*(2.03 if rushing else 3.18)
 		step_count=int(walk_phase/PI)
+	traces.step(self,dt)
+	optics.update(self,dt)
 	update_visuals()
 	update_view(dt)
 
 func drive(wish:Vector2,dt:float):
+	if k.wetter.regen:
+		sweep=fposmod(sweep+dt*(.596+minf(.225,absf(speed)*.016)),1.)
+		rain_time=fposmod(rain_time+dt,1080.)
+	elif sweep>.0:
+		sweep=fposmod(sweep+dt*.792,1.)
+		if sweep<.025:sweep=0.
 	look_delay-=dt
 	if look_delay<0. and abs(speed)>.45:
 		car_look=lerpf(car_look,0.,1.-exp(-dt*4.9))
 		car_pitch=lerpf(car_pitch,0.,1.-exp(-dt*4.9))
-	var turning:float=wish.x
-	steer=move_toward(steer,turning,dt*(3.23 if turning!=0. else 4.7))
-	throttle=wish.y
-	slowing=handbrake or (speed*throttle<-.01)
-	var accel:float=4.68 if throttle>0 else 3.65
-	var max_speed:float=(14.45 if free_mode else 9.6) if throttle>0 else -4.18
-	if handbrake:
-		speed=move_toward(speed,0.,dt*14.)
-	elif throttle==0.:
-		speed=move_toward(speed,0.,dt*(1.55+.021*speed*speed))
-	elif slowing:
-		speed=move_toward(speed,0.,dt*8.46)
-	else:
-		speed=move_toward(speed,max_speed,dt*accel)
-	var length:=speed*dt
-	# Kinematisches Einspurmodell mit Hinterachsbezug
-	var rad:float=-steer*lerpf(.589,.38,clampf(absf(speed)/9.6,0.,1.))
-	var turn:float=length*tan(rad)/2.48
-	var heading:=wrapf(car_angle+turn,-PI,PI)
-	var rear:=car_pos-forward(car_angle)*1.211
-	var target:=rear+forward(car_angle+turn*.5)*length+forward(heading)*1.211
-	if absf(length)>.00001:
-		if clearance(target,heading):
-			car_pos=target
-			car_angle=heading
-			turn_wheel=wrapf(turn_wheel-length/.317,-PI,PI)
-			odometer+=absf(length)
-		else:
-			if collision_timer<=0. and absf(speed)>1.77:
-				collided=true
-				collision_timer=2.
-			auto_stop=.95
-			speed=0.
-	pos=car_pos
+	motor.drive(self,wish,dt)
+	indicators.step(self,dt)
+	chase_angle=lerp_angle(chase_angle,car_angle,1.-exp(-dt*8.46))
 
-func enter():
+func enter(settle:=false):
+	traces.pause()
+	transfer=TRANSFER if settle else 0.
 	reset_walk()
+	motor.reset()
+	chase_angle=car_angle
+	chase_dist=5.82
+	look_delay=0.
+	graphics_track=false
+	throttle=0.
+	handbrake=false
+	slowing=false
 	driving=true
 	car_look=0.
 	car_pitch=0.
@@ -376,86 +498,173 @@ func enter():
 	update_visuals()
 	update_view(0.)
 
-func leave() -> String:
-	if absf(speed)>.52:return "Bitte erst anhalten. Halte die Leertaste zum Bremsen."
+func leave(settle:=false) -> String:
+	if absf(speed)>.52 or absf(motor.lateral)>.65:return "Bitte erst anhalten. Halte die Leertaste zum Bremsen."
 	var h:=right(car_angle)
 	for side in [-1.,1.]:
 		for off in [0.,-.75,.7]:
 			var p=car_pos+side*h*1.526+forward(car_angle)*off
 			if space(p,.289):
+				transfer=TRANSFER if settle else 0.
+				door_side=side
 				pos=p
 				yaw=car_angle+side*.65
 				pitch=-.13
 				speed=0.
 				driving=false
+				graphics_track=false
+				throttle=0.
+				slowing=false
+				handbrake=false
+				motor.reset()
+				indicators.reset()
+				traces.pause()
 				auto_stop=0.
 				update_visuals()
 				update_view(0.)
 				return ""
 	return "Beide Türen sind blockiert. Fahr ein Stück weiter."
 
+# Die Arme reichen jeweils vom Handgelenk zu einem festen Punkt am Ellenbogen.
+# Beim starken Einschlagen greift erst die eine, dann die andere Hand um.
+func hold(turn:float):
+	if absf(turn-last_grip)<.00034:return
+	last_grip=turn
+	steering.rotation=Vector3(-.314,0.,turn)
+	for j in 2:
+		var s=float(j*2-1)
+		var start=.675 if turn*s<.0 else 1.314
+		var stage=smoothstep(start,start+.655,absf(turn))
+		var slide=sin(stage*PI)
+		var held=turn-signf(turn)*stage*1.54
+		var joint=hands[j]
+		joint.rotation=Vector3(-.314,0.,held)
+		var hand=gloves[j]
+		hand.position=Vector3(s*(.183+.033*slide),.03,.004+.027*slide)
+		hand.rotation=Vector3(-.035,.162*s*slide,-held*.087)
+		var wrist=joint.transform*(hand.transform*Vector3(s*.024,-.032,.034))
+		var elbow=Vector3(steering.position.x+s*.319,.567,.146)
+		var line=elbow-wrist
+		var basis=Basis.looking_at(-line.normalized(),Vector3.UP).scaled_local(Vector3(1.,1.,line.length()))
+		sleeves[j].transform=Transform3D(basis,wrist)
 func update_visuals():
+	if not driving and optics.previous:optics.update(self,0.)
 	car.position=xyz(car_pos)
 	car.rotation.y=car_angle
+	body_shell.rotation=Vector3(motor.pitch,0.,motor.roll)
+	body_shell.position=Vector3(0.,motor.heave,0.)
 	var inside:=driving and cockpit
 	body.visible=not inside
 	seats.visible=inside
 	beams.visible=lights
+	lamp_halos.visible=lights and not inside
 	torch.visible=torch_on and not driving
-	brake_lights.visible=not inside and driving and (slowing or absf(speed)<.09)
-	steering.rotation=Vector3(-.314,0.,-steer*1.18)
-	for joint in hands:joint.rotation=Vector3(-.314,0.,-steer*.648)
-	needles[0].rotation.z=1.98-absf(speed)*.331-absf(throttle)*.41
-	needles[1].rotation.z=2.095-absf(speed)*.386
+	windshield.visible=inside and (k.wetter.regen or cabin_quality>0)
+	if inside and (sweep!=last_drop or k.wetter.regen):
+		var angle=.021+1.515*(.5-.5*cos(TAU*sweep))
+		for blade in wipers:blade.basis=wiper_base*Basis(Vector3.BACK,angle)
+		last_drop=sweep
+		k.materials.tropfen.set_shader_parameter("hub",sweep)
+		k.materials.tropfen.set_shader_parameter("offset",rain_time)
+		k.materials.tropfen.set_shader_parameter("fein",cabin_quality>0)
+	brake_lights.visible=not inside and driving and car_key=="dienst" and slowing
+	lights_road.visible=lights and k.night>.28
+	if traffic and traffic.active:
+		traffic.active.finish.state(driving or lights,lights,driving and (slowing or absf(speed)<.09),indicators.outside(self),driving and motor.gear<0)
+	if inside:hold(-motor.lock*3.93)
+	if inside:
+		needles[0].rotation.z=2.095-motor.rpm*.00052375
+		needles[1].rotation.z=2.095-absf(speed)*.07542
+		var kmh=roundi(absf(speed)*3.6)
+		var stage:int=0 if handbrake and absf(speed)<.05 else motor.gear
+		var display=k.materials.instrumente
+		if speed_display!=kmh:
+			speed_display=kmh
+			display.set_shader_parameter("tempo",float(kmh))
+		if gear_display!=stage:
+			gear_display=stage
+			display.set_shader_parameter("stufe",float(stage))
+		if lamp_display!=int(lights):
+			lamp_display=int(lights)
+			display.set_shader_parameter("licht",lights)
 	for i in wheels.size():
 		var wheel=wheels[i]
-		wheel.rotation.y=(PI if i<2 else 0.)+(-steer*.46 if i%2==0 else 0.)
-		wheel.rotation.x=turn_wheel*(-1 if i<2 else 1)
+		wheel.rotation.y=(PI if i<2 else 0.)+motor.wheel_yaw(i)
+		wheel.rotation.x=motor.spin[i]*(-1 if i<2 else 1)
+		wheel.position.y=motor.axle_height[i]+motor.lift[i]
 		wheel.visible=not inside
 
-func update_view(dt:float):
-	var fov:float=72.5
+func update_view(dt:float,alpha:=1.):
+	if dt==0.:
+		graphics_track=false
+		car.position=xyz(car_pos)
+		car.rotation.y=car_angle
+	var t:float=alpha if graphics_track else 1.
+	var anchor=last_place.lerp(car_pos,t)
+	var view_yaw=lerp_angle(previous_angle,car_angle,t)
+	var feet=previous_pos.lerp(pos,t)
+	var stride=lerpf(previous_bob,walk_phase,t)
+	var head_up=lerpf(previous_height,altitude-landing,t)
+	if driving:
+		car.position=xyz(anchor)
+		car.rotation.y=view_yaw
+
+	# Kurzes Einfedern nach dem Platzwechsel. Eingaben bleiben durchgehend aktiv.
+	var rest=clampf((transfer+(1.-t)/60.)/TRANSFER,0.,1.) if transfer>0. else 0.
+	var motion_factor:float=[0.,.39,1.][shake]
+	var ease=rest*rest*(3.-2.*rest)*motion_factor
+	var settle=sin(PI*rest)*rest*motion_factor
+	var fov:float=72.5+fov_offset
 	if driving:
 		if cockpit:
-			camera.position=car.to_global(Vector3(-.373,1.17,.193))
-			camera.rotation=Vector3(-.141+car_pitch,car_angle+car_look,0.)
-			fov=74.
-			mirror_wait-=dt
-			if dt==0. or mirror_wait<=0.:
-				rear_cam.global_position=car.to_global(Vector3(-.085,1.31,2.117))
-				rear_cam.global_rotation=Vector3(-.135,car_angle+PI,0.)
+			var offset=Vector3(motor.nudge.x,.46*motor.heave+motor.kick*.009*sin(odometer*9.),-motor.nudge.y)*motion_factor
+			offset+=Vector3(-.113*ease,.069*ease-.092*settle,.097*ease)
+			camera.position=car.to_global(Vector3(-.373,1.143,.138)+seat_delta+offset)
+			camera.rotation=Vector3(-.141+car_pitch+.59*motor.pitch*motion_factor-.073*ease-.025*settle,view_yaw+car_look+.129*ease,.59*motor.roll*motion_factor+.042*ease)
+			fov=76.+fov_offset
+			if alpha==1.:mirror_wait-=dt
+			if dt==0. or (alpha==1. and mirror_wait<=0.):
+				var parking:bool=motor.gear<0
+				rear_cam.global_position=car.to_global(Vector3(0.,1.24,motor.half_length+.08))
+				rear_cam.global_rotation=Vector3(-.375,view_yaw+PI,0.)
 				mirrors.render_target_update_mode=SubViewport.UPDATE_ONCE
-				mirror_wait=[.349,.173,.1][cabin_quality]
+				mirror_wait=[.104,.064,.043][cabin_quality] if parking else [.178,.101,.056][cabin_quality]
 		else:
-			var dir=forward(car_angle+car_look)
-			var behind=car_pos-dir*5.82
-			var height=2.94-car_pitch*3.6
+			if alpha==1.:optics.follow(self,dt)
+			var dir=forward((chase_angle if graphics_track else car_angle)+car_look)
+			var behind=anchor-dir*chase_dist
+			var high=1.-smoothstep(.77,4.6,chase_dist)
+			var height=lerpf(2.94-car_pitch*3.6,4.62,high)+.64*float(car_key=="4")
 			camera.position=xyz(behind,height)
-			camera.look_at(xyz(car_pos+dir*.932,.911))
-			fov=62.
+			camera.look_at(xyz(anchor+dir*.932,.911))
+			fov=62.+.64*fov_offset+smoothstep(3.,21.,absf(speed))*3.4*motion_factor+high*6.2
 	else:
-		var head:=pos+right(yaw)*sin(walk_phase)*.016*walk_amount
-		camera.position=xyz(head,1.68+altitude-landing+(.021+.015*run_amount)*sin(walk_phase*2.)*walk_amount)
-		camera.rotation=Vector3(pitch+aim_kick,yaw+aim_yaw,-(.0056+.003*run_amount)*sin(walk_phase)*walk_amount)
-		fov+=run_amount*5.25
+		var head:Vector2=feet+right(yaw)*sin(stride)*.014*walk_amount*motion_factor
+		head-=right(car_angle)*door_side*.166*ease
+		camera.position=xyz(head,1.68+head_up+(.017+.012*run_amount)*sin(stride*2.)*walk_amount*motion_factor-.235*ease+.056*settle)
+		camera.rotation=Vector3(pitch+aim_kick-.08*ease,yaw+aim_yaw+.145*door_side*ease,-(.0041+.002*run_amount)*sin(stride)*walk_amount*motion_factor-.042*door_side*ease)
+		fov+=run_amount*5.25*motion_factor
 		if zoom: fov=50. if armed else 41.
-	camera.fov=lerpf(camera.fov,fov,1.-exp(-dt*14.)) if dt>0 else fov
+	if alpha==1.:camera.fov=lerpf(camera.fov,fov,1.-exp(-dt*14.)) if dt>0 else fov
 
 func add_mirrors():
-	mirrors.size=Vector2i(418,135)
+	# Ein Weitwinkelbild liefert unterschiedliche Ausschnitte für die drei
+	# Spiegel und den tieferen Blick der Rückfahrkamera, auch im Rückwärtsgang.
+	mirrors.size=Vector2i(448,256)
 	mirrors.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	mirrors.render_target_clear_mode=SubViewport.CLEAR_MODE_ALWAYS
 	mirrors.disable_3d=false
 	add_child(mirrors)
 	mirrors.add_child(rear_cam)
 	rear_cam.current=true
-	rear_cam.fov=52.
+	rear_cam.fov=83.
 	rear_cam.far=66.
-	rear_cam.cull_mask=5
+	rear_cam.cull_mask=228
 	rear_cam.near=.127
 	var texture=mirrors.get_texture()
+	k.materials.bordfunk.set_shader_parameter("rueckbild",texture)
 	for j in 3:
 		var mat=k.materials[["spiegel_l","spiegel","spiegel_r"][j]]
-		mat.albedo_texture=texture
-		mat.uv1_scale=Vector3(-[.446,.835,.446][j],.912,1.)
-		mat.uv1_offset=Vector3([1.,.917,.446][j],.047,0.)
+		mat.set_shader_parameter("spiegelbild",texture)
+		mat.set_shader_parameter("seite",float(j-1))
+		mat.set_shader_parameter("ausschnitt",Vector2([1.,.917,.446][j],-[.446,.835,.446][j]))

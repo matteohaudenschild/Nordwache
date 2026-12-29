@@ -1,0 +1,369 @@
+"""Blender 4.5 – CC0-Fahrzeuge aufbereiten, Beklebung, Fahrwerk und Export.
+Aufruf: blender -b --factory-startup --python Fahrzeuge.py -- ARBEIT PROJEKT
+Die vorbereiteten glTF-Dateien liegen in ARBEIT/Bauformen.
+"""
+import bpy,json,sys,struct,math
+from pathlib import Path
+import numpy as np
+from mathutils import Matrix, Vector
+args=sys.argv[sys.argv.index('--')+1:]
+work=Path(args[0]); pr=Path(args[1])
+inp=work/'Bauformen'; out=work/'Modelle'
+out.mkdir(parents=True,exist_ok=True)
+entries={}
+vehicles={}
+# Farbwerte des fertigen Vertex-Puffers sind sRGB. Die Kennung in UV2
+# steuert Metall, Klarglas, Lichtfunktion und Oberflächenstruktur.
+K={'paint':(1,0xffffff),'glass':(2,0x263e50),'tire':(3,0x26282a),
+   'rim_paint':(4,0x74797d),'rim_machined':(4,0xd3d9dc),'chrome':(4,0xc3cbd3),
+   'reflector':(4,0xb6c1ca),'mirror_glass':(4,0xb5c4d2),'brake_disc':(4,0x585856),
+   'light_front':(5,0xeaf0f3),'lamp_red':(6,0xa51120),'lamp_red_inner':(6,0x8e1218),
+   'light_rear':(7,0xf32225),'lamp_amber':(8,0xff8821),'projector':(5,0xd8f4ff),
+   'trim_matte':(0,0x202327),'trim_gloss':(9,0x141619),'interior':(0,0x22252b),
+   'screen':(9,0x09131a),'seat':(10,0x242931),'leather':(10,0x20252d),
+   'fabric':(10,0x2a2b31),'caliper':(0,0x35373b),'exhaust':(4,0x777777),
+   'lamp_housing':(9,0x191a1c),'plate':(0,0xe5e4d7),'panel_gap':(0,0x080a0c),
+   'belt':(0,0x15161a),'lens_red':(6,0x9d1c28)}
+def rgb(i):
+    return np.array([i>>16,(i>>8)&255,i&255],np.float32)/255.
+def projection(p):
+    # Stückweise orthografische Projektion an tatsächlichen Karosseriekanten
+    tri=p.reshape(-1,3,3)
+    c=np.mean(tri,axis=1)
+    x,y,z=p.T
+    ux=(1024+np.where(c[:,0].repeat(3)>0,-z,z)*480)
+    vy=np.where(c[:,0].repeat(3)>0,672.,0.)+np.clip((1.4-y)*456,4,666)
+    hood=((c[:,2]<-.703)&(c[:,1]>.735)&(np.abs(c[:,0])<.762)).repeat(3)
+    rear=((c[:,2]>1.82)&(np.abs(c[:,0])<.793)).repeat(3)
+    front=((c[:,2]<-1.785)&(c[:,1]<.735)&(np.abs(c[:,0])<.742)).repeat(3)
+    ux[hood]=512-x[hood]*520
+    vy[hood]=np.clip(1352+(-z[hood]-.71)*480,1348,2040)
+    ux[rear]=1536+x[rear]*510
+    vy[rear]=np.clip(1356+(1.33-y[rear])*470,1348,2040)
+    ux[front]=70.;vy[front]=1600.
+    return np.stack((ux,vy),axis=1)/2048.
+def convert(obj,origin,scl,colour,ao,service=False):
+    mesh=obj.data
+    if not mesh.polygons:return []
+    nv=len(mesh.vertices);nl=len(mesh.loops);nf=len(mesh.polygons)
+    assert nl==nf*3, obj.name
+    ix=np.empty(nl,np.int32);mesh.loops.foreach_get("vertex_index",ix)
+    xyz=np.empty(nv*3,np.float32);mesh.vertices.foreach_get("co",xyz)
+    # glTF zeigt nach +Z, unser Fahrzeug nach -Z, dessen rechte Seite nach +X.
+    rotation=np.array([[-1.,0.,0.],[0.,0.,1.],[0.,1.,0.]])
+    transform=rotation@np.array(obj.matrix_world)[:3,:]
+    points=(xyz.reshape(nv,3)@transform[:,:3].T+transform[:,3])*scl
+    points=points[ix]-origin
+    normals=np.empty((nl,3),np.float32)
+    mesh.corner_normals.foreach_get("vector",normals.ravel())
+    normals=normals@np.linalg.inv(np.diag(scl)@transform[:,:3])
+    normals/=np.maximum(1e-8,np.linalg.norm(normals,axis=1)[:,None])
+    tex=np.zeros((nl,2),np.float32)
+    if mesh.uv_layers: mesh.uv_layers[0].data.foreach_get('uv',tex.ravel())
+    mi=np.empty(nf,np.int32);mesh.polygons.foreach_get('material_index',mi)
+    data=[]
+    for j,m in enumerate(mesh.materials):
+        tag=m.name.replace('_body','').split('.')[0]
+        if tag=='lens':continue
+        mask=(mi==j).repeat(3)
+        if not mask.any():continue
+        kind,col=K.get(tag,(0,0x262b30))
+        if tag=='paint':col=colour
+        p=points[mask]
+        w=normals[mask]
+        uv=tex[mask].copy()
+        occlusion=np.ones(len(p))
+        if '_body' in m.name and ao is not None and mesh.uv_layers:
+            v=(np.clip(uv[:,1],0,.999999)*ao.shape[0]).astype(int)
+            u=(np.clip(uv[:,0],0,.999999)*ao.shape[1]).astype(int)
+            occlusion=.22+.78*np.sqrt(ao[v,u])
+        if service and tag=='paint' and obj.name=='body':
+            uv=projection(p);kind=11
+            tex[mask]=np.column_stack((uv[:,0],1-uv[:,1]))
+        else:
+            uv[:,1]=1-uv[:,1]
+        if tag=='glass':kind=12
+        if tag=='paint' and 'mirror' in obj.name and service:col=0xf5f8fa
+        color=np.broadcast_to(rgb(col),(len(p),3))
+        data.append(np.column_stack((p,w,color,np.ones(len(p)),uv,np.full(len(p),kind),occlusion)).astype('<f4'))
+    if service and obj.name=='body':
+        layer=mesh.uv_layers.new(name='Dienstlack')
+        layer.data.foreach_set("uv",np.ascontiguousarray(tex,dtype=np.float32).reshape(-1))
+        mesh.uv_layers.active=layer
+        layer.active_render=True
+    return data
+def combined(parts):
+    data=np.concatenate(parts,axis=0)
+    assert len(data)%3==0 and np.isfinite(data).all()
+    # Gleiche Eckpunkte nur bei identischen Attributen zusammenfassen.
+    # Reihenfolge des ersten Auftretens erhält den optimierten Vertex-Cache.
+    record=np.ascontiguousarray(data).view(np.dtype((np.void,data.dtype.itemsize*data.shape[1]))).ravel()
+    _,order,indx=np.unique(record,return_index=True,return_inverse=True)
+    byindex=np.argsort(order)
+    unique=data[order[byindex]]
+    ids=np.argsort(byindex)[indx].reshape(-1,3)[:,[0,2,1]].astype('<i4')
+    return unique,ids
+def add(label,parts,mat):
+    if not parts:return
+    entry=entries.setdefault(label,[])
+    v,i=combined(parts)
+    entry.append((mat,v,i))
+def read_image(path):
+    img=bpy.data.images.load(str(path),check_existing=False)
+    img.colorspace_settings.name='Non-Color'
+    w,h=img.size
+    pixels=np.empty(w*h*4,dtype=np.float32)
+    img.pixels.foreach_get(pixels)
+    return pixels.reshape(h,w,4)[:,:,0]
+def export_blob():
+    with (pr/'art'/'fuhrpark.nord').open('wb') as f:
+        def number(n):f.write(struct.pack('<I',n))
+        def name(s):
+            b=s.encode('utf-8');number(len(b));f.write(b)
+        number(0x534e4631)
+        number(len(entries))
+        for label,models in entries.items():
+            name(label);number(len(models))
+            for mat,verts,faces in models:
+                name(mat);number(len(verts));number(faces.size)
+                for a,b in [(0,3),(3,6),(6,10),(10,12),(12,14)]:f.write(verts[:,a:b].tobytes())
+                f.write(faces.tobytes())
+            print("FLOTTE",label,sum(len(p[2]) for p in models))
+        name(json.dumps(vehicles,separators=(',',':')))
+        print("FLOTTE_DATEI",f.tell())
+def service_details():
+    # Anbauteile in Karosseriekoordinaten, vor der 180°-Drehung für den Export
+    def box(name,p,sz,material,r=.003):
+        # Die Anbauteile haben konstante Materialien. Interpolierte Würfel-UVs
+        # würden beim Abrunden je nach Threadreihenfolge minimal variieren.
+        bpy.ops.mesh.primitive_cube_add(size=1,location=(-p[0],p[2],p[1]),calc_uvs=False)
+        obj=bpy.context.object
+        obj.name=name
+        obj.dimensions=(sz[0],sz[2],sz[1])
+        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+        if r:
+            mod=obj.modifiers.new('Rundung','BEVEL');mod.width=r;mod.segments=3
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+        bpy.ops.object.modifier_add(type='TRIANGULATE')
+        bpy.ops.object.modifier_apply(modifier=obj.modifiers[-1].name)
+        obj.data.materials.append(bpy.data.materials[material])
+        return obj
+    for side in (-1,1):
+        p=(0,.48 if side<0 else .827,side*2.052)
+        box('Halter'+str(side),p,(.546,.139,.028),'trim_matte_body',.008)
+    for i in range(6):
+        box('Kuehler'+str(i),(0.,.578+i*.019,-2.047),(.544,.007,.024),'reflector',.002)
+    box('Antenne',(0,1.451,1.01),(.052,.053,.133),'trim_gloss',.024)
+    for s in (-1,1):
+        box('Scheibenwischer'+str(s),(.284*s,1.054,-.733),(.53,.012,.018),'trim_matte_body',.005)
+def make_blend():
+    mat=bpy.data.materials.get('paint_body')
+    mat.use_nodes=True
+    nd=mat.node_tree.nodes
+    bs=next(n for n in nd if n.type=='BSDF_PRINCIPLED')
+    img=nd.new('ShaderNodeTexImage');img.location=(-550,280)
+    img.image=bpy.data.images.load(str(pr/'art'/'folierung.png'),check_existing=True)
+    uv=nd.new('ShaderNodeUVMap');uv.uv_map="Dienstlack";uv.location=(-800,280)
+    mat.node_tree.links.new(uv.outputs[0],img.inputs[0])
+    mat.node_tree.links.new(img.outputs[0],bs.inputs['Base Color'])
+    bs.inputs['Metallic'].default_value=.22
+    bs.inputs['Roughness'].default_value=.255
+    if 'Coat Weight' in bs.inputs:bs.inputs['Coat Weight'].default_value=.74
+    mat.name='Sicherheit Nord | Fahrzeugfolie'
+    for m in bpy.data.materials:
+        if m.name=='paint':
+            m.diffuse_color=(.92,.94,.96,1.)
+            sh=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+            sh.inputs['Base Color'].default_value=m.diffuse_color
+    for o in bpy.context.scene.objects:
+        if o.parent is None:
+            o.matrix_world=Matrix.Rotation(math.pi,4,'Z')@o.matrix_world
+    # Plaketten liegen vor dem jeweiligen Kennzeichenhalter.
+    for s in (-1,1):
+        y=.48 if s<0 else .827
+        bpy.ops.mesh.primitive_plane_add(size=1,location=(0,-s*2.067,y))
+        pl=bpy.context.object
+        pl.name='Kennzeichen'
+        pl.rotation_euler=(math.pi/2,0,math.pi if s<0 else 0)
+        pl.scale=(.517,.117,1.)
+        m=bpy.data.materials.new('Revier 21');m.use_nodes=True
+        bs=m.node_tree.nodes.get('Principled BSDF')
+        tex=m.node_tree.nodes.new('ShaderNodeTexImage')
+        tex.image=bpy.data.images.load(str(pr/'art'/'kenn.png'),check_existing=True)
+        m.node_tree.links.new(tex.outputs[0],bs.inputs['Base Color'])
+        pl.data.materials.append(m)
+    bpy.context.view_layer.update()
+    bpy.ops.file.pack_all()
+    bpy.ops.export_scene.gltf(filepath=str(out/'Revier21.glb'),export_format='GLB',export_apply=True,export_yup=True,export_cameras=False,export_lights=False)
+    # Zweite Fassung für die statische Fahrzeugstudie in Unreal.
+    bpy.ops.object.select_all(action='DESELECT')
+    parts=[q for q in bpy.context.scene.objects if q.type=='MESH']
+    for p in parts:
+        tf=p.matrix_world.copy();p.parent=None;p.matrix_world=tf
+        p.select_set(True)
+    bpy.context.view_layer.objects.active=next(o for o in parts if o.name=='body')
+    bpy.ops.object.join()
+    merged=bpy.context.object
+    merged.name='Revier21'
+    bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+    bpy.ops.export_scene.gltf(filepath=str(out/'Revier21_Studio.glb'),export_format='GLB',use_selection=True,export_apply=True,export_yup=True)
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.delete()
+    bpy.ops.import_scene.gltf(filepath=str(out/'Revier21.glb'))
+    bpy.ops.file.pack_all()
+    scene=bpy.context.scene
+    bpy.ops.object.camera_add(location=(-5.6,4.4,1.58))
+    cam=bpy.context.object;cam.name='Revier 21 | Kamera'
+    cam.rotation_euler=(Vector((0,.0,.72))-cam.location).to_track_quat('-Z','Y').to_euler()
+    cam.data.lens=57;scene.camera=cam
+    for pos,power,size in [((-3.2,1.8,5.08),640,4.2),((2.8,-1.7,3.8),990,3.5),((.3,4.,1.4),225,2.1)]:
+        bpy.ops.object.light_add(type='AREA',location=pos)
+        l=bpy.context.object;l.data.shape='RECTANGLE';l.data.size=size;l.data.size_y=size*.42;l.data.energy=power
+        l.rotation_euler=(Vector((0.,0.,.75))-l.location).to_track_quat('-Z','Y').to_euler()
+    scene.world=bpy.data.worlds.new("Studiolicht")
+    scene.world.color=(.145,.162,.188)
+    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.002))
+    floor=bpy.context.object;floor.name='Studioboden'
+    mat=bpy.data.materials.new('Beton');mat.diffuse_color=(.129,.135,.147,1.);mat.roughness=.53
+    floor.data.materials.append(mat)
+    scene.render.engine='CYCLES';scene.cycles.samples=6;scene.cycles.use_denoising=True
+    scene.render.resolution_x=1200;scene.render.resolution_y=720;scene.render.resolution_percentage=100
+    scene.render.filepath="//Fahrzeugstudie.png"
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.outliner.orphans_purge(do_recursive=True)
+    for img in bpy.data.images:
+        if img.packed_file and img.source=='FILE':
+            img.filepath_raw='//'+(Path(img.filepath).name or img.name+'.png')
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'Revier21.blend'),compress=True)
+def fittings(parts,idx):
+    # Halter, Schilder und Rippen auf die Stoßstangen des jeweiligen Typs setzen.
+    positions=[((.469,-2.059),(.806,2.025)),((.454,-2.18),(.706,2.164)),
+               ((.476,-2.153),(.557,2.177)),((.538,-2.163),(.797,2.155)),
+               ((.526,-2.29),(.608,2.281))]
+    def panel(c,w,h,kind,color):
+        uv=np.array([[0,1],[1,1],[1,0],[1,0],[0,0],[0,1]],dtype='<f4')
+        vec=np.cross(w,h);vec/=np.linalg.norm(vec)
+        verts=np.asarray(c)+(uv[:,0]-.5)[:,None]*w+(.5-uv[:,1])[:,None]*h
+        q=np.empty((6,14),dtype='<f4')
+        q[:,:3]=verts;q[:,3:6]=vec;q[:,6:9]=rgb(color);q[:,9]=1.
+        q[:,10:12]=uv;q[:,12]=kind;q[:,13]=1.
+        parts.append(q)
+    def box(c,w,h,d,color,kind):
+        v=np.array(c)
+        axes=np.diag([w,h,d])
+        for j in range(3):
+            for side in (-1,1):
+                panel(v+axes[j]*side*.5,axes[(j+1)%3]*side,axes[(j+2)%3],kind,color)
+    if idx==5:
+        for y,z in [(.48,-2.0685),(.827,2.0685)]:
+            panel((0.,y,z),np.array([.518*np.sign(z),0.,0.]),np.array([0.,.117,0.]),13,0xffffff)
+        panel((0.,.633,-2.061),np.array([-.07,0.,0.]),np.array([0.,.07,0.]),14,0xffffff)
+        return
+    for y,z in positions[idx]:
+        s=np.sign(z)
+        box((0.,y,z-s*.028),.53,.129,.056,0x151619,0)
+        panel((0.,y,z+s*.0014),np.array([.518*s,0.,0.]),np.array([0.,.122,0.]),13,0xffffff)
+    for j in range([5,4,0,6,6][idx]):
+        y=[.592,.577,.0,.652,.719][idx]
+        z=[-2.057,-2.168,0.,-2.155,-2.245][idx]
+        box((0.,y+j*.021,z),[.537,.533,.0,.594,.634][idx],.006,.012,0x69757d if j in [0,4] else 0x383e44,4)
+def remove_masks(nm):
+    # Einige Modelle haben eine zusätzliche schwarze Blende hinter echtem
+    # Fensterglas. Nur parallele, vom Glas überdeckte Flächen entfernen.
+    if nm not in ('hatchback','estate-car','suv'):return
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    body=bpy.data.objects['body']
+    to_local=body.matrix_world.inverted()
+    glass=[]
+    for o in bpy.context.scene.objects:
+        if o.type!='MESH' or not o.name.startswith('glass_'):continue
+        transform=to_local@o.matrix_world
+        for tri in o.data.polygons:
+            if o.data.materials[tri.material_index].name.split('.')[0]!='glass':continue
+            glass.append([transform@o.data.vertices[i].co for i in tri.vertices])
+    if not glass:return
+    tree=BVHTree.FromPolygons([v for t in glass for v in t],[(i,i+1,i+2) for i in range(0,len(glass)*3,3)],all_triangles=True)
+    mask=[]
+    for p in body.data.polygons:
+        if not body.data.materials[p.material_index].name.startswith('panel_gap'):continue
+        center=p.center
+        a,normal,j,d=tree.find_nearest(center,.027)
+        if a is None or normal.dot(p.normal)<.935:continue
+        if tree.ray_cast(center-p.normal*.008,p.normal,.036)[0] is not None:
+            mask.append(p.index)
+    m=bmesh.new()
+    m.from_mesh(body.data)
+    m.faces.ensure_lookup_table()
+    bmesh.ops.delete(m,geom=[m.faces[i] for i in mask],context='FACES')
+    m.to_mesh(body.data);m.free()
+    body.data.update()
+    print("KLARSICHT",nm,len(mask))
+def load_vehicle(nm,idx,lod,paint,special=False):
+    key=nm+'_'+str(lod)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(inp/(key+'.gltf')),merge_vertices=False)
+    if lod!=2:remove_masks(nm)
+    if special:service_details()
+    desc=json.loads((inp/(key+'.gltf')).read_text(encoding='utf-8'))
+    occ=next((x.get('uri') for x in desc.get('images',[]) if x.get('name','').startswith('body_ao')),None)
+    ao=read_image(inp/occ) if occ else None
+    scale=np.array({'hatchback':(1.,1.,1.),'estate-car':(.952,.972,.923),'family-sedan':(.952,.968,.887),'suv':(.94,.944,.926),'delivery-van':(.955,.932,.768)}[nm])
+    shell=[];glass=[];wheels=[];centers={};turn=[];interior=[]
+    for obj in bpy.context.scene.objects:
+        if obj.type!='MESH':continue
+        parent=obj
+        while parent.parent is not None and not parent.name.startswith('wheel_') and not parent.name.startswith('steering_wheel'):parent=parent.parent
+        label=obj.name
+        if label.startswith("wheel_"):
+            axle=label[6:8]
+            p=convert(obj,0.,scale,paint,ao)
+            if not p:continue
+            co=np.concatenate(p,axis=0)[:,:3]
+            mid=(co.min(axis=0)+co.max(axis=0))*.5
+            centers[axle]=[round(float(x),5) for x in mid]
+            wheels+=p
+            if axle=='FR' and (lod==1 or special):
+                single=[q.copy() for q in p]
+                for q in single:q[:,:3]-=mid
+                add('rad' if special else 'rad'+str(idx),single,'reifen')
+            continue
+        data=convert(obj,0.,scale,paint,ao,special)
+        if special and label.startswith("steering_wheel"):
+            for q in data:q[:,:3]-=np.array([-.37,.94,-.12])
+            turn+=data
+        elif special and label=="interior":interior+=data
+        else:
+            for q in data:
+                if int(q[0,12])==12:glass.append(q)
+                else:shell.append(q)
+    if special:
+        fittings(shell,5)
+        assert len(wheels)>0 and turn and glass
+        add("wagen",shell+interior+[np.column_stack((q[:,:3]+[-.37,.94,-.12],q[:,3:])).astype('<f4') for q in turn],'dienstlack')
+        add("wagen",glass,'getoent')
+        add("lenksaeule",turn,"innenraum")
+        vehicles['dienst']=centers
+        make_blend()
+    elif lod==1:
+        assert len(centers)==4,(key,centers)
+        fittings(shell,idx)
+        vehicles[str(idx)]=centers
+        add("verkehr"+str(idx),shell,'zivillack')
+        add("verkehr"+str(idx),glass,'getoent')
+        add("parknah"+str(idx),shell+wheels,'zivillack')
+        add("parknah"+str(idx),glass,'getoent')
+        if idx==4:
+            add('dienst',shell+wheels,'zivillack')
+            add('dienst',glass,'getoent')
+    else:
+        for q in glass:q[:,12]=2
+        add("parkauto"+str(idx),shell+wheels+glass,'fernlack')
+    print("RADSATZ",key,centers)
+for idx,(nm,col) in enumerate([('hatchback',0x9c2026),('estate-car',0xb7bdc3),('family-sedan',0x243b53),('suv',0x455356)]):
+    load_vehicle(nm,idx,1,col)
+    load_vehicle(nm,idx,2,col)
+load_vehicle('delivery-van',4,1,0xe3e6e8)
+load_vehicle('delivery-van',4,2,0xe3e6e8)
+load_vehicle('hatchback',0,0,0xeff3f5,True)
+export_blob()

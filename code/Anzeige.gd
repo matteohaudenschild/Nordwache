@@ -28,6 +28,7 @@ var s
 var ui:="menu"
 var buttons: Array=[]
 var focus:=-1
+var pad_help:=false
 var hovered:=""
 var cursor:=Vector2(-1,-1)
 var ratio:=1.
@@ -124,8 +125,8 @@ func update(dt:float):
 	if ui=="spiel":
 		var target:Vector2=s.destination()
 		target_marker(b.camera,target)
-		minimap.visible=map_visible
-		if map_visible:
+		minimap.visible=map_visible and not (b.driving and b.cockpit and (g.navigator.show_map or b.car_key!="dienst") and b.motor.gear>=0)
+		if minimap.visible:
 			minimap.position=shift+Vector2(35.,541.)*ratio
 			minimap.scale=Vector2.ONE*ratio
 			minimap.pan(target)
@@ -134,7 +135,7 @@ func update(dt:float):
 			own.rotation=-b.car_angle if b.driving else -b.yaw
 			own.scale=Vector2.ONE*ratio
 		else:own.visible=false
-		var token=[s.duty,s.phase,s.guest_index,s.scans.count(true),s.clock_text(),s.day,s.score,s.small_open,s.big_open,s.drive_i,s.prompt(),target,b.driving,b.torch_on,b.lights,b.handbrake,roundi(b.speed*3.6),b.auto_stop>0.,s.outside(),s.in_booth(),s.van_blocked,s.ort() if s.free_mode else "",s.objective() if s.free_mode else "",g.kit.tool,g.kit.bullets,g.kit.loading>0.,b.zoom]
+		var token=[s.duty,s.phase,s.guest_index,s.scans.count(true),s.clock_text(),s.day,s.score,s.small_open,s.big_open,s.drive_i,s.prompt(),target,b.driving,b.cockpit,b.indicators.active,b.indicators.blind,minimap.visible,b.torch_on,b.lights,b.handbrake,b.motor.gear,b.car_key,roundi(b.speed*3.6),b.auto_stop>0.,s.outside(),s.in_booth(),s.van_blocked,s.ort() if s.free_mode else "",s.objective() if s.free_mode else "",g.kit.tool,g.kit.bullets,g.kit.loading>0.,b.zoom,Engine.get_frames_per_second() if g.show_fps else 0]
 		if token!=previous or s.scanning or g.kit.loading>0.:
 			previous=token
 			queue_redraw()
@@ -401,11 +402,14 @@ func menu():
 	var x:=82.
 	var saved:bool=g.can_resume
 	var offset:=0. if saved else 32.
-	emblem(x,56.,156.)
-	txt("OBJEKTSCHUTZ   /   SIMULATOR",x+2,170.+offset,17,TURQ,MONO)
-	txt("NORDWACHE",x-3,188.+offset,105,WHITE,TITLE)
-	icon("pin",x+12,333.+offset,12,TURQ)
-	txt("Botschaft des Königreichs Saudi-Arabien",x+35,316+offset,23,LIGHT,SEMI)
+	emblem(x-1,46.,142.)
+	draw_line(Vector2(x+169.,54.),Vector2(x+169.,96.),Color("ffffff4d"),1.4,true)
+	txt("OBJEKTSCHUTZ",x+195.,54.,16,TURQ,MONO)
+	txt("BERLIN",x+195.,77.,16,Color("d4dedf"),MONO)
+	txt("SICHERHEIT NORD",x-3,115.+offset*.72,77,WHITE,TITLE)
+	txt("SIMULATOR",x-4,186.+offset*.72,103,TURQ,TITLE)
+	icon("pin",x+12,336.+offset*.67,12,TURQ)
+	txt("Botschaft des Königreichs Saudi-Arabien",x+35,319.+offset*.67,23,LIGHT,SEMI)
 	if saved:
 		btn("resume","Dienst fortsetzen",x,384,445,62,"solid","arrow",24)
 	var base:=473. if saved else 413.
@@ -433,12 +437,12 @@ func menu():
 	c=TURQ if register("updates",x+329,h-10,208,43) else LIGHT
 	icon("download",x+351,h+8,10,c)
 	txt("Teilen & Updates",x+374,h-3,18,c)
-	endtxt("BERLIN   /   SPIELSZENARIO     •     "+g.version,1365,749,15,Color("dae3e1"),MONO)
+	endtxt("SPIELVERSION   "+g.version,1365,749,15,Color("dae3e1"),MONO)
 
 func updates_panel():
 	var ok:bool=g.can_update()
 	card(368,159,704,492,INK,14,Color("3c5664"))
-	heading(368,159,704,"Teilen & Updates","NORDWACHE   /   INSTALLIERT   "+g.version)
+	heading(368,159,704,"Teilen & Updates","SICHERHEIT NORD SIMULATOR   /   VERSION   "+g.version)
 	icon("download",418,313,13,TURQ)
 	txt("Spiel aktualisieren",450,298,23,WHITE,BOLD)
 	var description="Das Spiel schließt sich und das Update-Programm öffnet sich. Dort kannst du GitHub prüfen oder eine ZIP auswählen." if ok else "Du brauchst die vollständige Windows-Version mit Nordwache-Update.exe im selben Ordner wie das Spiel."
@@ -463,7 +467,7 @@ func heading(x:float,y:float,w:float,title:String,sub:String,btn_id:="close"):
 func pause_panel():
 	if ui=="pause":
 		card(467,72,506,666,INK,12,EDGE)
-		heading(467,72,506,"Dienst pausiert","NORDWACHE    /    "+s.clock_text())
+		heading(467,72,506,"Dienst pausiert","SICHERHEIT NORD SIMULATOR  /  "+s.clock_text())
 		btn("play","Weiterspielen",502,224,436,62,"solid","arrow",23)
 		btn("book","Wachbuch",502,302,436,54,"plain","book")
 		btn("map","Lageplan",502,368,436,54,"plain","map")
@@ -480,7 +484,7 @@ func pause_panel():
 		btn("force","Neu beginnen",676,494,306,60,"solid","arrow")
 	else:
 		card(379,74,682,662,INK,12,EDGE)
-		heading(379,74,682,"Einstellungen","SPIEL UND ANZEIGE")
+		heading(379,74,682,"Einstellungen","KAMERA UND LEISTUNG" if g.advanced_settings else "SPIEL UND ANZEIGE")
 		var data=[
 			["Mausgeschwindigkeit","sens","%d %%"%int(round(b.sens*100))],
 			["Lautstärke","vol","%d %%"%int(round(g.sound.volume*100))],
@@ -490,13 +494,26 @@ func pause_panel():
 			["Funkgerät im Bild","hand","An" if g.view_hand else "Aus"],
 			["Wetter","wet","Regen" if g.k.wetter.regen else "Trocken"]
 		]
+		if g.advanced_settings:
+			var cap=g.LIMITS[g.fps_slot]
+			data=[
+				["Sichtfeld (Basis)","view","%.1f°"%(72.5+b.fov_offset)],
+				["Kamerabewegung","motion",["Aus","Reduziert","Normal"][b.shake]],
+				["Blick vertikal umkehren","invert","An" if b.invert else "Aus"],
+				["Lenkgeschwindigkeit","steering","%d %%"%b.steer_speed],
+				["Bilder pro Sekunde","limit",str(cap) if cap>0 else "Unbegrenzt"],
+				["VSync","vsync","An" if g.vsync else "Aus"],
+				["Bildrate anzeigen","fps","An" if g.show_fps else "Aus"],
+				["Grafikautomatik","auto","An" if g.performance.enabled else "Aus"]
+			]
 		for i in data.size():
-			var y:=210.+i*57.
+			var y:=201.+i*51. if g.advanced_settings else 210.+i*57.
 			txt(data[i][0],414,y+8,22,WHITE)
 			btn(data[i][1]+"-","",768,y,42,42,"plain","minus")
 			middle(data[i][2],895,y+8,20,TURQ,SEMI)
 			btn(data[i][1]+"+","",980,y,42,42,"plain","plus")
-		btn("close","Übernehmen",414,628,610,61,"solid","check")
+		btn("advanced","Spiel und Anzeige" if g.advanced_settings else "Kamera und Leistung",414,628,324,61,"plain","settings",19)
+		btn("close","Übernehmen",751,628,271,61,"solid","check",20)
 
 func map_draw(x:float,y:float,w:float,large:bool):
 	var z:=w*.935
@@ -570,6 +587,9 @@ func toast():
 	var h:=61.+24.*rows.size()
 	var x:=997.
 	var y:=103.
+	if b.driving and b.cockpit and ui=="spiel":
+		x=35.
+		y=(518. if minimap.visible else 715.)-h
 	card(x,y,406,h,SOFT,8,EDGE)
 	icon(sym,x+26,y+24,10.5,text_color,1.8)
 	txt(label,x+47,y+12,16,text_color,MONO)
@@ -615,12 +635,15 @@ func hud():
 	if not s.free_mode:
 		for j in 8:
 			card(58+48*j,32+h-13,42,3,TURQ if j<s.duty else YELLOW if j==s.duty else Color("3b515b"))
+	if g.show_fps:
+		card(949,32,131,55,SOFT,8,Color("38505e"))
+		middle("%d FPS"%Engine.get_frames_per_second(),1014,47,18,TURQ,MONO)
 	card(1092,32,311,55,SOFT,8,Color("38505e"))
 	icon("sun" if s.day==0 else "moon",1120,59,12,YELLOW,1.8)
 	txt(s.clock_text(),1143,44,22,WHITE,MONO)
 	card(1230,46,1,27,EDGE)
 	icon("shield",1262,60,11.8,TURQ,1.9)
-	txt("NORD 21" if s.free_mode else str(s.score)+" / 100",1286,46,18,TURQ,MONO)
+	txt("FREI" if s.free_mode else str(s.score)+" / 100",1286,46,18,TURQ,MONO)
 	# Ziel und eigene Kartenposition sind separat bewegliche Zeichen.
 	if not b.driving:
 		draw_circle(MID,3.96,Color("081a29bf"),true,-1,true)
@@ -638,9 +661,11 @@ func hud():
 		var tw=SEMI.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
 		var py:float=599 if not b.driving else 572
 		card(720-(tw+87.)/2,py,tw+87,55,Color("081824ef"),8,Color("51717e"))
-		key("T" if p[1]=="R" and g.kit.tool==1 else p[1],720-(tw+87.)/2+12,py+10,35,35,true)
+		var shortcut="T" if p[1]=="R" and g.kit.tool==1 else p[1]
+		if b.pad.preferred:shortcut={"E":"Y","T":"B","G":">","R":"LS" if b.driving else "B"}.get(p[1],p[1])
+		key(shortcut,720-(tw+87.)/2+12,py+10,35,35,true)
 		txt(label,720-tw*.5+17,py+13,22,WHITE,SEMI)
-	if map_visible:
+	if minimap.visible:
 		card(35,541,218,203.83,Color("071823ea"),9,Color("35525e"))
 	if b.driving:
 		driver_hud()
@@ -652,16 +677,20 @@ func hud():
 			txt("Taschenlampe an",1230,548,18)
 		if s.duty==0 and not s.free_mode:
 			card(525,705,407,58,SOFT,8,EDGE)
-			key("WASD",542,719,64)
+			key("LS" if b.pad.preferred else "WASD",542,719,64)
 			txt("Gehen",618,720,20)
 			card(700,720,1,27,EDGE)
 			icon("settings",727,733,10.,TURQ)
-			txt("Maus zum Umsehen",749,720,19)
+			txt("RS zum Umsehen" if b.pad.preferred else "Maus zum Umsehen",749,720,19)
 	var items=[["M","Karte"],["TAB","Wachbuch"],["F1","Hilfe"]]
-	if b.driving:items=[["M","Karte"],["C","Kamera"],["E","Aussteigen"]]
+	if b.driving:
+		items=[["M","Karte"],["C","Kamera"],["E","Aussteigen"]]
+		if b.cockpit and b.car_key=="dienst":items.append(["N","Funk" if g.navigator.show_map else "Navi"])
+	if b.pad.preferred:
+		items=[["View","Karte"],["X","Kamera"],["Y","Aussteigen"]] if b.driving else [["View","Karte"],["Y","Benutzen"],["A","Springen"]]
 	var xx=35.
 	for a in items:
-		var kw=50. if a[0]=="TAB" else 34.
+		var kw=57. if a[0].length()>2 else 34.
 		key(a[0],xx,757,kw,28)
 		txt(a[1],xx+kw+9,759,18,WHITE,SEMI)
 		xx+=kw+SEMI.get_string_size(a[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+31
@@ -670,19 +699,40 @@ func hud():
 func driver_hud():
 	var v:int=roundi(absf(b.speed)*3.6)
 	var above:bool=v>21 and not s.free_mode
-	card(1123,623,280,149,SOFT,10,Color("3c5664"))
-	icon("car",1154,654,14,TURQ,2.)
-	txt("NORD 21",1180,642,17,TURQ,MONO)
-	if b.lights:icon("sun",1371,653,12,YELLOW)
-	txt("%02d"%v,1145,665,66,CORAL if above else WHITE,TITLE)
-	txt("km/h",1228,709,18,DIM,MONO)
-	card(1326,686,50,48,Color("20414b"),6)
-	middle("P" if b.handbrake else ("R" if b.speed<-.12 else ("D" if b.speed>.12 else "N")),1351,693,24,TURQ,BOLD)
-	for i in 20:
-		card(1146+i*11.7,750,9,5,(CORAL if i>11 and not s.free_mode else TURQ) if v>=i*(2.68 if s.free_mode else 1.8) else EDGE)
+	var gear="P" if b.handbrake and v==0 else ("R" if b.motor.gear<0 else "D"+str(b.motor.gear))
+	if b.cockpit:
+		card(1191,711,212,61,SOFT,8,Color("3c5664"))
+		endtxt(str(v),1268,715,41,CORAL if above else WHITE,TITLE)
+		txt("km/h",1278,736,15,LIGHT,MONO)
+		card(1344,720,47,43,Color("20414b"),6)
+		middle(gear,1367,727,22,TURQ,BOLD)
+		if b.lights:icon("sun",1298,726,8,YELLOW)
+	else:
+		card(1123,623,280,149,SOFT,10,Color("3c5664"))
+		icon("car",1154,654,14,TURQ,2.)
+		txt("NORD 21" if b.car_key=="dienst" else s.traffic.LABEL[b.car_key].to_upper(),1180,642,17,TURQ,MONO)
+		if b.lights:icon("sun",1371,653,12,YELLOW)
+		txt("%02d"%v,1145,665,66,CORAL if above else WHITE,TITLE)
+		txt("km/h",1246,709,18,DIM,MONO)
+		card(1326,686,50,48,Color("20414b"),6)
+		middle(gear,1351,693,24,TURQ,BOLD)
+		for i in 20:
+			card(1146+i*11.7,750,9,5,(CORAL if i>11 and not s.free_mode else TURQ) if v>=i*(4.17 if s.free_mode else 1.8) else EDGE)
+	var direction=b.indicators.active
+	if direction!=0:
+		for side in [-1,1]:
+			if side!=direction and direction!=2:continue
+			var blind=b.indicators.blind & (1 if side<0 else 2)
+			var col=CORAL if blind>0 else TURQ
+			var center=Vector2(1297+side*35,688) if b.cockpit else Vector2(1297+side*35,600)
+			var axis=Vector2(side,0.)
+			draw_circle(center,17.,INK,true,-1,true)
+			line(center-axis*9.,center+axis*8.,col,3.)
+			line(center+axis*8.,center+Vector2.UP*8.,col,3.)
+			line(center+axis*8.,center+Vector2.DOWN*8.,col,3.)
 	if b.auto_stop>0:
 		card(534,502,372,45,SOFT,6)
-		middle("Hindernis   ·   Fahrzeug gestoppt",720,511,21,YELLOW)
+		middle(b.stop_cause,720,511,21,YELLOW)
 	if s.drive_i==1 and s.duty==6 and b.car_pos.distance_to(s.DRIVE[1])<6.2 and absf(b.speed)>.44:
 		card(535,653,370,52,SOFT,8)
 		middle("Mit der Leertaste anhalten",720,665,21,YELLOW)
@@ -716,7 +766,7 @@ func tablet():
 		txt(s.demand(),xx,222,39,WHITE,TITLE)
 		para(instruction(),xx,286,391,21,LIGHT,SEMI)
 		rule(xx,393,403)
-		var labels=["Eigener Standort","Auftragsziel","Dienstwagen","Kontrollpunkte"]
+		var labels=["Eigener Standort","Auftragsziel","Fahrzeug","Kontrollpunkte"]
 		for i in 4:
 			var y=428+i*36
 			match i:
@@ -751,8 +801,11 @@ func tablet():
 		if book_scroll>0:btn("newer","Neuer",897,664,151,53,"plain","back",19)
 		if n>7+book_scroll:btn("older","Älter",1063,664,151,53,"plain","arrow",19)
 	else:
-		var col1=[["W A S D","Gehen"],["MAUS","Umsehen"],["UMSCHALT","Sprinten"],["LEER","Springen"],["E","Interagieren / einsteigen"],["E halten","Kontrollpunkt lesen"],["T","Funken, auch mit Pistole"],["F","Taschenlampe"],["1 / 2 / 3","Pistole / Schlagstock / Funkgerät"],["Linksklick","Schießen oder zuschlagen"],["Rechtsklick","Zielen / genauer hinsehen"]]
-		var col2=[["W / S","Gas / bremsen / rückwärts"],["A / D","Lenken"],["LEER","Handbremse"],["C","Kamera wechseln"],["F","Scheinwerfer"],["G","Zufahrt fernbedienen"],["H","Hupen"],["E","Im Stand aussteigen"],["Rechtsklick","Blick nach vorn"],["R","Funken oder Pistole nachladen"],["Mausrad","Ausrüstung wechseln"]]
+		var col1=[["W A S D","Gehen"],["MAUS","Umsehen"],["UMSCHALT","Sprinten"],["LEER","Springen"],["E","Interagieren / Auto anhalten, einsteigen"],["E halten","Kontrollpunkt lesen"],["T","Funken, auch mit Pistole"],["F","Taschenlampe"],["1 / 2 / 3","Pistole / Schlagstock / Funkgerät"],["Linksklick","Schießen oder zuschlagen"],["Rechtsklick","Zielen / genauer hinsehen"]]
+		var col2=[["W / S","Gas / bremsen / rückwärts"],["A / D","Lenken"],["LEER","Handbremse"],["C","Kamera wechseln"],["F","Scheinwerfer"],["G","Zufahrt fernbedienen"],["H","Hupen"],["E","Im Stand aussteigen"],["Rechtsklick","Blick nach vorn"],["R","Funken oder Pistole nachladen"],["1 / 2 / 3","Links / rechts / Warnblinker"]]
+		if pad_help:
+			col1=[["LS","Gehen · drücken zum Sprinten"],["RS","Umsehen"],["A","Springen"],["Y","Interagieren / einsteigen"],["Y halten","Kontrollpunkt lesen"],["B","Funken"],["Oben","Taschenlampe"],["LB / RB","Ausrüstung wechseln"],["LT / RT","Zielen / benutzen"],["X","Pistole nachladen"],["Unten","Wachbuch"]]
+			col2=[["RT / LT","Gas / bremsen / rückwärts"],["LS","Lenken · drücken zum Funken"],["A halten","Handbremse"],["X","Kamera wechseln"],["Oben","Scheinwerfer"],["Rechts","Zufahrt fernbedienen"],["B","Hupen"],["Y","Im Stand aussteigen"],["RS drücken","Blick nach vorn"],["LB / RB","Links oder rechts blinken"],["Unten","Warnblinker"]]
 
 		for j in 2:
 			var xx=209+j*524
@@ -763,7 +816,11 @@ func tablet():
 				key(data[i][0],xx,yy,119,30)
 				txt(data[i][1],xx+141,yy+2,20,LIGHT,SEMI)
 		rule(209,641,1003)
-		txt("M  Karte      TAB  Wachbuch      F1  Hilfe      F4  Wetter      F11  Vollbild      ESC  Zurück oder Pause",211,678,19,TURQ,SEMI)
+		btn("padhelp","Tastatur" if pad_help else "Gamepad",1044,664,167,47,"plain","",18)
+		if pad_help:
+			txt("View  Karte     Menü  Pause     A  Auswählen     B  Zurück     Links  Borddisplay     Rechts zu Fuß  Hilfe",211,678,17,TURQ,SEMI)
+		else:
+			txt("M  Karte     N  Borddisplay     TAB  Wachbuch     F2  Anzeigen     F4  Wetter     F11  Vollbild     ESC  Zurück",211,678,17,TURQ,SEMI)
 
 func inspection():
 	var cargo=ui=="cargo"
@@ -959,7 +1016,7 @@ func nav_panel():
 		endtxt(str(roundi(s.pin.distance_to(b.where())))+" m",1219,293,20,YELLOW,MONO)
 	else:txt("Kein Ziel gewählt",x,289,23,LIGHT,SEMI)
 	para(("Gelb zeigt die Fahrstrecke. Die Entfernung ist als Luftlinie angegeben." if b.driving and s.pin!=s.HIDE else "Klicke auf die Stadtkarte oder wähle unten ein Ziel.") if all_city else "Wechsle zur Stadtkarte, um ein Ziel zu setzen.",x,333,410,19,LIGHT,NORMAL)
-	var choices=[["snav","Botschaft"],["parkNav","Stadtpark"],["uferNav","Kanal"],["galNav","Galerie"],["suedNav","Südufer"],["carNav","Dienstwagen"]]
+	var choices=[["snav","Botschaft"],["parkNav","Stadtpark"],["uferNav","Kanal"],["galNav","Galerie"],["suedNav","Südufer"],["carNav",s.traffic.LABEL[b.car_key]]]
 	for i in choices.size():
 		if i==5 and b.driving:
 			btn("westNav","Westend",x+211,517,199,50,"plain","pin",19)

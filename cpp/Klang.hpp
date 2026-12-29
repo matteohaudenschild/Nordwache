@@ -61,6 +61,7 @@ void clips(){
  write("tuer",.61f,[](float t,float l,float m,float n){
   return (wave(t*240)+m)*burst(t,56)+.37f*m*burst(t-.032f,42)+(1.54f*wave(t*75)+l*1.91f+.25f*m)*burst(t-.19f,22)+.73f*wave(t*182)*burst(t-.228f,35);
  });
+ write("rangieren",.094f,[](float t,float,float,float){return (.47f*wave(908*t)+.06f*wave(1816*t))*gated(t,.009,.071);});
  write("klick",.12f,[](float t,float l,float m,float n){return (m+.42f*wave(740*t)+.35f*wave(2940*t))*burst(t,87)+.28f*(n+wave(t*522))*burst(t-.039,74);});
  write("ok",.247f,[](float t,float l,float m,float n){return (.5f*wave(1312*t)+.025f*m)*(gated(t,.011,.078)+gated(t,.108,.174));});
  write("nein",.283f,[](float t,float l,float m,float n){return (.57f*wave(297*t)+.17f*wave(614*t)+.018f*m)*gated(t,.007,.228);});
@@ -77,6 +78,19 @@ void clips(){
   float grain=(burst(t,21)+burst(t-toe,20)*.486f)*gated(t,0,.4,.011f);
   float sole=wave((98+i*7)*t-29*t*t)+.37f*wave((171+i*5)*t);
   return grain*(l*.74f+sole*.62f)+(.19f*m+.037f*n)*grain+.23f*m*burst(t-toe-.024f,15)*(.52f+.31f*wave(37*t));
+ });
+ // Bremsen beim Übergang von Haftung zu Schlupf und das Rollen über eine Kante.
+ write("schlupf",2.f,[](float t,float l,float m,float n){
+  float whine=wave(818*t+.94f*wave(4*t)+.29f*wave(28.5*t)+.162f*wave(64*t));
+  float high=wave(1357*t+1.31f*wave(8*t)+.22f*wave(43*t));
+  float friction=m*.39f+l*.39f+n*.167f;
+  return (.77f+.313f*wave(4.5f*t)+.068f*wave(43*t))*
+   (whine*(.316f+.139f*l)+high*(.102f+.17f*m)+friction);
+ },true);
+ write("kante",.32f,[](float t,float l,float m,float n){
+  float hit=burst(t,43)*(.74f*wave(69*t+.36f*wave(t*16.5f))+.321f*l+.17f*m);
+  float tail=burst(t-.058,26)*(.61f*wave(58*t)+.32f*l+.107f*n);
+  return hit+tail;
  });
 }
 }

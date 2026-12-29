@@ -9,22 +9,35 @@ const DISPLAY=preload("res://code/Anzeige.gd")
 const SOUND=preload("res://code/Funk.gd")
 
 var k=KULISSE.new()
+var objective=ShaderMaterial.new()
+var finish=ColorRect.new()
+var hue=Vector2(-1.,-1.)
 var b=FAHREN.new()
 var s=SCHICHT.new()
 var kit=preload("res://code/Ausruestung.gd").new()
 var ui=DISPLAY.new()
 var sound=SOUND.new()
+var navigator=preload("res://code/Bordkarte.gd").new()
+var clean_view:=false
 var savegame:Dictionary={}
 var can_resume:=false
 var save_failed:=false
+var save_recovered:=false
 var best:=0
 var day:=0
 var quality:=1
+var performance=preload("res://code/Leistung.gd").new()
 var fullscreen:=false
+const LIMITS=[30,40,45,50,60,75,90,120,144,0]
+var advanced_settings:=false
+var show_fps:=false
+var fps_slot:=4
+var vsync:=false
 var view_hand:=true
 var return_to:="menu"
 var settings_origin:="menu"
 var test_only:=false
+var test_start:=false
 var live:=false
 var screen_time:=0.
 var handset:MeshInstance3D
@@ -56,12 +69,27 @@ func launch_updates(share_only:bool=false):
 	ui.queue_redraw()
 
 func _ready():
-	get_tree().auto_accept_quit=false
 	if OS.get_cmdline_user_args().has("--selbsttest"):test_only=true
-	DisplayServer.window_set_title("Nordwache  |  Objektschutz-Simulator")
+	DisplayServer.window_set_title("Sicherheit Nord Simulator")
 	randomize()
+	var boot
+	var curtain
+	if (not test_only or test_start) and DisplayServer.get_name()!="headless":
+		curtain=CanvasLayer.new()
+		curtain.layer=80
+		add_child(curtain)
+		boot=preload("res://code/Vorspann.gd").new()
+		curtain.add_child(boot)
+		boot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		await boot.advance(0)
 	add_child(k)
-	k.build()
+	if not k.build():
+		var error="Spielressourcen fehlen oder sind beschädigt. Bitte das vollständige Spiel erneut entpacken."
+		push_error(error)
+		if not test_only and DisplayServer.get_name()!="headless":OS.alert(error,"Sicherheit Nord Simulator")
+		get_tree().quit(2)
+		return
+	if boot:await boot.advance(1)
 	add_child(b)
 	b.build(k)
 	add_child(s)
@@ -75,10 +103,20 @@ func _ready():
 	handset.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	led.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	handset.visible=false
+	var lens=CanvasLayer.new()
+	lens.layer=1
+	add_child(lens)
+	lens.add_child(finish)
+	finish.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	finish.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	objective.shader=preload("res://code/Objektiv.gdshader")
+	finish.material=objective
 	var canvas=CanvasLayer.new()
+	canvas.layer=2
 	add_child(canvas)
 	canvas.add_child(ui)
 	ui.build(self)
+	navigator.setup(self,ui.minimap)
 	ui.chosen.connect(command)
 	s.panel.connect(screen)
 	s.tone.connect(effect)
@@ -86,9 +124,31 @@ func _ready():
 	s.checkpoint.connect(save_current)
 	load_settings()
 	read_game()
-	live=true
+	if boot:
+		# Zuerst eine echte Innenansicht mit Rückspiegel und Regentropfen rendern.
+		# Die erste Türöffnung kann dann auf die fertigen Grafikprogramme zugreifen.
+		var old_rain=k.wetter.regen
+		k.wetter.regen=true
+		b.lights=true
+		b.enter()
+		b.update_visuals()
+		navigator.refresh(0.)
+		await boot.advance(2)
+		k.wetter.regen=old_rain
+		b.reset()
+		b.torch_on=true
+		b.update_visuals()
+		handset.position=Vector3(.289,-.281,-.378)
+		handset.visible=true
+		await boot.advance(3)
 	menu()
-	print("Nordwache "+version+" | Spielwelt bereit")
+	if boot:
+		await get_tree().process_frame
+		curtain.queue_free()
+	get_tree().auto_accept_quit=false
+	live=true
+	Input.joy_connection_changed.connect(input_device)
+	print("Sicherheit Nord Simulator "+version+" | Spielwelt bereit")
 	if OS.get_cmdline_user_args().has("--selbsttest"):
 		call_deferred("run_test")
 
@@ -99,7 +159,15 @@ func load_settings():
 		b.sens=clampf(float(cfg.get_value("spiel","maus",1.)),.25,2.4)
 		sound.set_volume(float(cfg.get_value("spiel","laut",.64)))
 		quality=clampi(int(cfg.get_value("spiel","grafik",1)),0,2)
+		performance.enabled=bool(cfg.get_value("spiel","automatik",true))
 		fullscreen=bool(cfg.get_value("spiel","vollbild",false))
+		b.fov_offset=clampi(int(cfg.get_value("spiel","blickwinkel",0)),-8,14)
+		b.shake=clampi(int(cfg.get_value("spiel","kamera",2)),0,2)
+		b.invert=bool(cfg.get_value("spiel","invertiert",false))
+		b.steer_speed=clampi(int(cfg.get_value("spiel","lenkung",100)),65,145)
+		vsync=bool(cfg.get_value("spiel","sync",false))
+		fps_slot=clampi(int(cfg.get_value("spiel","limit",4)),0,LIMITS.size()-1)
+		show_fps=bool(cfg.get_value("spiel","bildrate",false))
 		ui.map_visible=bool(cfg.get_value("spiel","karte",true))
 		view_hand=bool(cfg.get_value("spiel","hand",true))
 		day=clampi(int(cfg.get_value("spiel","zeit",0)),0,1)
@@ -107,7 +175,13 @@ func load_settings():
 	else:
 		sound.set_volume(0. if test_only else .64)
 	apply_quality()
+	apply_frame_rate()
 	if fullscreen:set_fullscreen(true)
+
+func apply_frame_rate():
+	if test_only:return
+	Engine.max_fps=LIMITS[fps_slot]
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 
 func write_settings():
 	if test_only:return
@@ -118,23 +192,37 @@ func write_settings():
 	cfg.set_value("spiel","zeit",day)
 	cfg.set_value("spiel","regen",k.wetter.regen)
 	cfg.set_value("spiel","grafik",quality)
+	cfg.set_value("spiel","automatik",performance.enabled)
 	cfg.set_value("spiel","vollbild",fullscreen)
+	cfg.set_value("spiel","blickwinkel",b.fov_offset)
+	cfg.set_value("spiel","kamera",b.shake)
+	cfg.set_value("spiel","invertiert",b.invert)
+	cfg.set_value("spiel","lenkung",b.steer_speed)
+	cfg.set_value("spiel","sync",vsync)
+	cfg.set_value("spiel","limit",fps_slot)
+	cfg.set_value("spiel","bildrate",show_fps)
 	cfg.set_value("spiel","karte",ui.map_visible)
 	cfg.set_value("spiel","hand",view_hand)
 	cfg.save(SETTINGS)
 
 func apply_quality():
-	b.cabin_quality=quality
-	k.set_detail(quality)
-	b.camera.far=[149.,199.,227.][quality]
-	k.sun.shadow_enabled=quality>0
-	get_viewport().msaa_3d=Viewport.MSAA_2X if quality==2 else Viewport.MSAA_DISABLED
+	performance.reset(quality)
+	configure_view(quality)
+
+func configure_view(level:int):
+	finish.visible=level>0
+	objective.set_shader_parameter("glaetten",true)
+	b.cabin_quality=level
+	k.set_detail(level)
+	b.camera.far=[149.,199.,227.][level]
+	k.sun.shadow_enabled=level>0
+	get_viewport().msaa_3d=Viewport.MSAA_2X if level==2 else Viewport.MSAA_DISABLED
 	get_viewport().scaling_3d_scale=1.
-	k.sun.directional_shadow_max_distance=66. if quality==2 else 36.
-	k.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality==2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	k.sun.directional_shadow_max_distance=66. if level==2 else 36.
+	k.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if level==2 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	for key in k.world_nodes:
 		if key=="umfeld":
-			k.world_nodes[key].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if quality==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			k.world_nodes[key].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func set_fullscreen(enable:bool):
 	fullscreen=enable
@@ -148,14 +236,26 @@ func set_fullscreen(enable:bool):
 
 func read_game():
 	if test_only:return
-	for file in [SAVE,SAVE+".bak"]:
+	select_save(SAVE)
+
+func select_save(base:String):
+	can_resume=false
+	save_recovered=false
+	savegame={}
+	for file in [base,base+".bak",base+".tmp"]:
 		if not FileAccess.file_exists(file):continue
 		var f:=FileAccess.open(file,FileAccess.READ)
 		if f==null:continue
+		var size=f.get_length()
+		if size<8 or size>2097152 or f.get_32()!=size-4:
+			f.close()
+			continue
+		f.seek(0)
 		var data=f.get_var(false)
 		f.close()
-		if not data is Dictionary or data.get("version",0)!=2:continue
+		if not s.valid_snapshot(data):continue
 		savegame=data
+		save_recovered=file!=base
 		can_resume=data.get("duty",8)<8 and not data.get("free_mode",true)
 		return
 
@@ -167,7 +267,10 @@ func save_current():
 		best=maxi(best,s.score)
 		write_settings()
 	if test_only:return
-	var f:=FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
+	write_save(SAVE)
+
+func write_save(base:String):
+	var f:=FileAccess.open(base+".tmp",FileAccess.WRITE)
 	if not f:
 		save_failed=true
 		return
@@ -176,13 +279,20 @@ func save_current():
 	save_failed=f.get_error()!=OK
 	f.close()
 	if save_failed:return
-	var path:=ProjectSettings.globalize_path(SAVE)
-	if FileAccess.file_exists(SAVE):
-		if FileAccess.file_exists(SAVE+".bak"):DirAccess.remove_absolute(path+".bak")
-		if DirAccess.rename_absolute(path,path+".bak")!=OK:
+	var path:=ProjectSettings.globalize_path(base)
+	if FileAccess.file_exists(base):
+		var next=path+".bak"
+		if save_recovered:
+			next=path+".ungueltig"
+			while FileAccess.file_exists(next):next+="_"
+		elif FileAccess.file_exists(base+".bak") and DirAccess.remove_absolute(next)!=OK:
+			save_failed=true
+			return
+		if DirAccess.rename_absolute(path,next)!=OK:
 			save_failed=true
 			return
 	save_failed=DirAccess.rename_absolute(path+".tmp",path)!=OK
+	if not save_failed:save_recovered=false
 
 func _notification(what):
 	if not live:return
@@ -192,16 +302,27 @@ func _notification(what):
 		screen("pause")
 
 func quit_game():
+	if not live:return
 	save_current()
 	write_settings()
+	live=false
+	sound.stop_all()
+	s.traffic.sound.stop()
+	await get_tree().create_timer(.078).timeout
 	get_tree().quit()
 
 func effect(kind:String):
+	if kind=="stopp":
+		sound.impact(b)
+		return
 	if kind=="radio":audio_flash=1.35
 	sound.play(kind)
 
 func screen(id:String):
+	if id!=display_mode:b.pad.release(b)
+	if id=="hilfe":ui.pad_help=b.pad.preferred
 	display_mode=id
+	ui.visible=not clean_view or id!="spiel"
 	ui.change(id)
 	screen_time=0.
 	if not test_only:
@@ -240,7 +361,7 @@ func menu():
 	s.big_open=false
 	k.set_time(day)
 	b.reset()
-	b.lights=false
+	b.lights=day==1 or k.wetter.regen
 	b.update_visuals()
 	s.sync_models()
 	ui.note_until=0
@@ -251,9 +372,9 @@ func menu():
 	sound.last_step=0
 
 func menu_view():
-	var drift:float=sin(time*.133)*.185
-	b.camera.fov=65.5
-	b.camera.look_at_from_position(Vector3(10.49+drift,1.136,22.404),Vector3(-6.381,4.981,0))
+	var drift:float=sin(time*.118)*.278
+	b.camera.fov=59.5
+	b.camera.look_at_from_position(Vector3(12.31+drift,1.086,22.07),Vector3(-3.667,3.883,10.64))
 
 func start(free:=false):
 	ui.note_until=0
@@ -269,7 +390,7 @@ func resume_saved():
 	kit.reset()
 	if s.resume(savegame.duplicate(true)):
 		screen("spiel")
-		ui.notify("Dienst fortgesetzt. "+s.objective(),"info")
+		ui.notify(("Sicherung geladen. " if save_recovered else "Dienst fortgesetzt. ")+s.objective(),"info")
 	else:
 		can_resume=false
 		screen("menu")
@@ -291,9 +412,12 @@ func command(id:String):
 	effect("klick")
 	match id:
 		"close":close_panel()
+		"padhelp":ui.pad_help=not ui.pad_help
 		"tag0","tag1":
 			day=int(id.right(1))
 			k.set_time(float(day))
+			b.lights=day==1 or k.wetter.regen
+			b.update_visuals()
 			write_settings()
 		"start":
 			if can_resume:screen("neu")
@@ -331,17 +455,33 @@ func command(id:String):
 			var places={
 				"snav":[Vector2(3.1,18.3),"Botschaft"],"parkNav":[Vector2(0,-119.),"Stadtpark"],
 				"uferNav":[Vector2(54.,102.9),"Uferpromenade"],"galNav":[Vector2(0,27.),"Stadtgalerie"],
-				"suedNav":[Vector2(-55.,177.7),"Südufer"],"westNav":[Vector2(-174.,-35.),"Westend"],"carNav":[b.car_pos,"Dienstwagen"]}
+				"suedNav":[Vector2(-55.,177.7),"Südufer"],"westNav":[Vector2(-174.,-35.),"Westend"],"carNav":[b.car_pos,s.traffic.LABEL[b.car_key]]}
 			var pin=places[id]
 			s.navigate(pin[0] if id=="carNav" else s.reachable_pin(pin[0]),pin[1])
 			ui.all_city=true
 		"newer":ui.book_scroll=maxi(0,ui.book_scroll-7)
 		"older":ui.book_scroll+=7
 		"settings":
+			advanced_settings=false
 			settings_origin=display_mode
 			screen("optionen")
+		"advanced":advanced_settings=not advanced_settings
+		"view+","view-":b.fov_offset=clampi(b.fov_offset+(2 if id.ends_with("+") else -2),-8,14)
+		"motion+","motion-":b.shake=posmod(b.shake+(1 if id.ends_with("+") else -1),3)
+		"invert+","invert-":b.invert=not b.invert
+		"steering+","steering-":b.steer_speed=clampi(b.steer_speed+(5 if id.ends_with("+") else -5),65,145)
+		"fps+","fps-":show_fps=not show_fps
+		"limit+","limit-":
+			fps_slot=posmod(fps_slot+(1 if id.ends_with("+") else -1),LIMITS.size())
+			apply_frame_rate()
+		"vsync+","vsync-":
+			vsync=not vsync
+			apply_frame_rate()
 		"sens+","sens-":b.sens=clampf(snappedf(b.sens+(.1 if id.ends_with("+") else -.1),.05),.25,2.4)
 		"vol+","vol-":sound.set_volume(sound.volume+(.08 if id.ends_with("+") else -.08))
+		"auto+","auto-":
+			performance.enabled=not performance.enabled
+			apply_quality()
 		"quality+","quality-":
 			quality=posmod(quality+(1 if id.ends_with("+") else -1),3)
 			apply_quality()
@@ -351,6 +491,9 @@ func command(id:String):
 		"wet+","wet-":
 			k.wetter.regen=not k.wetter.regen
 			k.set_time(day)
+			if not s.active:
+				b.lights=day==1 or k.wetter.regen
+				b.update_visuals()
 			write_settings()
 		"verify":
 			s.offer_hint=true
@@ -368,11 +511,20 @@ func command(id:String):
 		"report0","report1","report2":
 			if s.handover(int(id.right(1))):screen("end")
 
+func input_device(id:int,connected:bool):
+	if live and not connected:b.pad.detached(self,id)
+
 func _input(event):
 	if not live:return
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		b.pad.event(self,event)
+		return
+	if b.pad.preferred and (event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.screen_relative.length_squared()>4.)):
+		b.pad.preferred=false
+		ui.queue_redraw()
 	if event is InputEventMouseMotion:
 		if display_mode=="spiel":
-			if screen_time>.095:b.look(event.relative)
+			if screen_time>.012:b.look(event.screen_relative)
 		else:
 			ui.mouse_move(event.position)
 			if not test_only:Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if ui.hovered!="" else Input.CURSOR_ARROW)
@@ -405,6 +557,10 @@ func key_press(code:int):
 		command("wet+")
 		if display_mode=="spiel":ui.notify("Regen" if k.wetter.regen else "Trockenes Wetter","info")
 		return
+	if code==KEY_F2 and display_mode=="spiel":
+		clean_view=not clean_view
+		ui.visible=not clean_view
+		return
 	if code==KEY_F11:
 		set_fullscreen(not fullscreen)
 		write_settings()
@@ -416,7 +572,7 @@ func key_press(code:int):
 		if code==KEY_M:
 			command("close" if display_mode=="karte" else "map")
 			return
-		elif code==KEY_TAB:
+		elif code==KEY_TAB and display_mode!="pause":
 			command("close" if display_mode=="buch" else "book")
 			return
 		elif code==KEY_F1:
@@ -436,6 +592,9 @@ func key_press(code:int):
 			elif display_mode=="pause":command("play")
 		elif code in [KEY_DOWN,KEY_RIGHT,KEY_TAB]:ui.nav(1)
 		elif code in [KEY_UP,KEY_LEFT]:ui.nav(-1)
+		return
+	if b.driving and code in [KEY_1,KEY_2,KEY_3]:
+		b.indicators.toggle({KEY_1:-1,KEY_2:1,KEY_3:2}[code])
 		return
 	match code:
 		KEY_SPACE:b.jump()
@@ -463,6 +622,10 @@ func key_press(code:int):
 				b.update_visuals()
 				b.update_view(0.)
 				effect("klick")
+		KEY_N:
+			if b.driving and b.cockpit and b.car_key=="dienst":
+				navigator.flip()
+				effect("klick")
 		KEY_H:
 			if b.driving:effect("hupe")
 
@@ -475,10 +638,20 @@ func _physics_process(dt):
 func _process(dt):
 	if not live:return
 	dt=minf(dt,.1)
+	if hue!=Vector2(k.night,float(k.wetter.regen)):
+		hue=Vector2(k.night,float(k.wetter.regen))
+		objective.set_shader_parameter("spaet",hue.x)
+		objective.set_shader_parameter("regen",hue.y)
 	time+=dt
 	screen_time+=dt
 	if not s.active:menu_view()
 	if display_mode=="spiel":
+		if not test_only and performance.sample(dt,quality,LIMITS[fps_slot]):
+			configure_view(performance.current)
+		var fraction=Engine.get_physics_interpolation_fraction()
+		b.update_view(dt,fraction)
+		s.traffic.render_frame(fraction)
+		navigator.refresh(dt)
 		audio_flash=maxf(0.,audio_flash-dt)
 		var using_radio:bool=audio_flash>0. or s.scanning
 		gesture=lerpf(gesture,1. if using_radio else 0.,1.-exp(-dt*9.))
@@ -499,5 +672,5 @@ func _process(dt):
 # Einstellungen und Spielstände bleiben bei diesem Durchlauf unangetastet.
 func run_test():
 	var passed:bool=preload("res://code/Testlauf.gd").new().run(self)
-	print("Nordwache | Selbsttest ", "OK" if passed else "FEHLER")
+	print("Sicherheit Nord Simulator | Selbsttest ", "OK" if passed else "FEHLER")
 	get_tree().quit(0 if passed else 1)

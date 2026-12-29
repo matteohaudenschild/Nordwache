@@ -5,6 +5,7 @@ var k
 var b
 var s
 var tree_by_mesh={}
+var bodies={}
 var often=[]
 var movable=[]
 var point=Vector3.ZERO
@@ -16,6 +17,7 @@ var marks=[]
 var particles=[]
 var stamp:StandardMaterial3D
 var stamp_quad:QuadMesh
+var fracture:QuadMesh
 var candidates=[]
 const IGNORE=["schatten","laternen","funklampe","warnlampe","bremslicht","nadel","sensor","geschlossen","geoeffnet"]
 func prepare(world,player,service):
@@ -25,11 +27,13 @@ func prepare(world,player,service):
 	for key in k.world_nodes:
 		var obj=k.world_nodes[key]
 		often.append([key,obj,obj.get_aabb()])
-	for obj in [k.small_gate,k.big_gate,b.body,s.package,s.warning,s.shards,s.barrier,s.van]:movable.append(obj)
-	for obj in b.wheels+b.parked_list:movable.append(obj)
-	for car in s.traffic.cars:movable.append(car.model)
-	for obj in b.parked_list:
-		for wheel in obj.get_children():movable.append(wheel)
+	for obj in [k.small_gate,k.big_gate,b.body,s.package,s.warning,s.shards,s.barrier]:movable.append(obj)
+	for wheel in b.wheels:movable.append(wheel)
+	for car in s.traffic.lots:
+		movable.append(car.model)
+		if car.key=="dienst":
+			for wheel in car.model.get_children():
+				if String(wheel.name).begins_with("rad"):movable.append(wheel)
 	stamp=StandardMaterial3D.new()
 	stamp.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	stamp.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -39,6 +43,24 @@ func prepare(world,player,service):
 	stamp_quad=QuadMesh.new()
 	stamp_quad.size=Vector2.ONE
 	stamp_quad.material=stamp
+	fracture=stamp_quad.duplicate()
+	fracture.material=stamp.duplicate()
+	fracture.material.albedo_texture=preload("res://art/glasbruch.png")
+	s.traffic.swapped.connect(move_marks)
+
+# Der von der Kamera benutzte Wagen ist eine geteilte Instanz. Beim Umstieg
+# werden die Spuren mit ihren lokalen Koordinaten zum passenden Auto verschoben.
+func move_marks(old_vehicle,new_vehicle):
+	for m in marks:
+		if not is_instance_valid(m) or m.is_queued_for_deletion():continue
+		var owner3d=m.get_parent()
+		if owner3d==b.body:m.reparent(old_vehicle.model,false)
+		elif owner3d==new_vehicle.model:m.reparent(b.body,false)
+		elif owner3d in b.wheels:m.reparent(old_vehicle.model,true)
+		elif owner3d in new_vehicle.wheels:
+			var idx=new_vehicle.wheels.find(owner3d)
+			m.reparent(b.wheels[idx],false)
+
 func reset():
 	for n in marks:
 		if is_instance_valid(n):n.queue_free()
@@ -53,15 +75,53 @@ func closest(p:Vector3,n:Vector3,key:String,node,actor=null):
 	finish=p
 	hit={"position":p,"normal":n if direction.dot(n)<0. else -n,"name":key,"node":node,"person":actor,"distance":d}
 
-func mesh_probe(mesh:Mesh,key:String,transform:Transform3D,owner3d):
-	if not mesh in tree_by_mesh:
-		tree_by_mesh[mesh]=mesh.generate_triangle_mesh()
-	var tree:TriangleMesh=tree_by_mesh[mesh]
-	if tree==null:return
-	var inv=transform.affine_inverse()
-	var query=tree.intersect_segment(inv*point,inv*finish)
-	if query.is_empty():return
-	closest(transform*query.position,(transform.basis*query.normal).normalized(),key,owner3d)
+func ray_triangles(mesh:Mesh,tf:Transform3D)->Dictionary:
+	if not mesh in tree_by_mesh:tree_by_mesh[mesh]=mesh.generate_triangle_mesh()
+	var tri:TriangleMesh=tree_by_mesh[mesh]
+	if tri==null:return {}
+	var inv=tf.affine_inverse()
+	var q=tri.intersect_segment(inv*point,inv*finish)
+	if q.is_empty():return {}
+	return {"position":tf*q.position,"normal":(inv.basis.transposed()*q.normal).normalized()}
+
+func mesh_probe(mesh:Mesh,key:String,tf:Transform3D,owner3d):
+	var q=ray_triangles(mesh,tf)
+	if not q.is_empty():closest(q.position,q.normal,key,owner3d)
+
+func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.):
+	var mesh=obj.mesh
+	var tf=obj.global_transform
+	if mesh.get_surface_count()<2 or mesh.surface_get_material(1)!=k.flotte.materials.getoent:
+		mesh_probe(mesh,obj.name,tf,obj)
+		return
+	if mesh not in bodies:
+		var shell=ArrayMesh.new()
+		var pane=ArrayMesh.new()
+		shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,mesh.surface_get_arrays(0))
+		pane.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,mesh.surface_get_arrays(1))
+		bodies[mesh]=[shell,pane]
+	mesh_probe(bodies[mesh][0],obj.name,tf,obj)
+	var window=ray_triangles(bodies[mesh][1],tf)
+	if not window.is_empty() and direction.dot(window.normal)>0.:window.normal=-window.normal
+	if actor and actor.visible and sweep==0.:
+		var contact=actor.impact(point,finish,0.)
+		if contact!=null:
+			closest(contact,-direction,"insasse",actor,actor)
+			if not window.is_empty() and hit.get("person")==actor and point.distance_to(window.position)<distance:
+				hit["fenster"]=[obj,window.position,window.normal]
+			return
+	if not window.is_empty():closest(window.position,window.normal,"glas",obj)
+
+func moving_vehicle(car,sweep:float):
+	var obj=car.model
+	if not obj.is_visible_in_tree() or car==s.traffic.active:return
+	var tf=obj.global_transform
+	if (tf*obj.get_aabb()).intersects_segment(point,finish)==null:return
+	vehicle_probe(obj,car.driver,sweep)
+	if car.detail:
+		for wheel in car.wheels:
+			if (wheel.global_transform*wheel.get_aabb()).intersects_segment(point,finish)!=null:
+				mesh_probe(wheel.mesh,"rad",wheel.global_transform,wheel)
 
 func cast(origin:Vector3,aim:Vector3,reach:float,sweep:=0.) -> Dictionary:
 	point=origin
@@ -75,10 +135,14 @@ func cast(origin:Vector3,aim:Vector3,reach:float,sweep:=0.) -> Dictionary:
 		if Geometry3D.get_closest_point_to_segment(actor.position+Vector3.UP*.827,point,finish).distance_squared_to(actor.position+Vector3.UP*.827)>4.4:continue
 		var p=actor.impact(point,finish,sweep)
 		if p!=null:closest(p,-direction,"figur",actor,actor)
+	if s.traffic.delivery:moving_vehicle(s.traffic.delivery,sweep)
+	if s.traffic.enabled:
+		for car in s.traffic.cars:moving_vehicle(car,sweep)
 	for obj in movable:
-		if not obj.visible:continue
+		if not obj.is_visible_in_tree():continue
 		if (obj.global_transform*obj.get_aabb()).intersects_segment(point,finish)==null:continue
-		mesh_probe(obj.mesh,obj.name,obj.global_transform,obj)
+		if obj.mesh.get_surface_count()>=2:vehicle_probe(obj)
+		else:mesh_probe(obj.mesh,obj.name,obj.global_transform,obj)
 	for x in often:
 		if x[2].intersects_segment(point,finish)==null:continue
 		mesh_probe(x[1].mesh,x[0],Transform3D.IDENTITY,x[1])
@@ -102,11 +166,11 @@ func chip(parent:Node3D,p:Vector3,n:Vector3,wide:bool):
 		var old=marks.pop_front()
 		if is_instance_valid(old):old.queue_free()
 	var m=MeshInstance3D.new()
-	m.mesh=stamp_quad
+	m.mesh=fracture if wide else stamp_quad
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(m)
 	var up=Vector3.RIGHT if abs(n.y)>.94 else Vector3.UP
-	var sz=randf_range(.119,.162) if not wide else .095
+	var sz=randf_range(.083,.122) if not wide else randf_range(.148,.215)
 	m.global_transform=Transform3D(Basis.looking_at(-n,up).rotated(n,randf()*TAU).scaled(Vector3.ONE*sz),p+n*.008)
 	marks.append(m)
 
@@ -141,16 +205,19 @@ func execute(impact:Dictionary,is_baton:bool,eye:Vector3) -> String:
 	if impact.is_empty():return ""
 	var at:Vector3=impact.position
 	var n:Vector3=impact.normal
+	if impact.has("fenster") and not is_baton:
+		var pane=impact.fenster
+		chip(pane[0],pane[1],pane[2],true)
 	if impact.person!=null:
 		if not impact.person.dead:s.alarm(impact.person,26 if is_baton else 43,eye)
 		return "treffer"
 	var label:String=impact.name
-	var metal=label in ["wagen","zivil","dienst","fuss","zufahrt","laterne","rad","papierkorb"] or label.begins_with("parkauto") or label.begins_with("Stadtverkehr")
+	var metal=label in ["wagen","zivil","dienst","Lieferwagen","fuss","zufahrt","laterne","rad","papierkorb"] or label.begins_with("parkauto") or label.begins_with("Stadtverkehr")
 	if label=="wasser":
 		for j in 7:particle("staub",at,Vector3(randf_range(-.71,.71),randf_range(.731,2.14),randf_range(-.64,.64)),randf_range(.14,.41))
 		return "stein"
 	if not is_baton and label!="baum" and impact.distance<85.:
-		chip(impact.node,at,n,false)
+		chip(impact.node,at,n,label=="glas")
 	if impact.distance<58.:
 		for j in (2 if is_baton else 6):
 			var spread=Vector3(randf_range(-1.,1.),randf_range(-1.,1.),randf_range(-.91,.91))

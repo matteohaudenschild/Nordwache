@@ -45,7 +45,7 @@ namespace Nordwache
                 var dateien=Git("-c core.quotepath=false diff --name-only HEAD").Split('\n');
                 if(dateien.Any(f=>Regex.IsMatch(f,@"(?i)(^|/)(\.env($|\.)|export_credentials\.cfg$)|\.(dpapi|exe|dll|pfx|pem|key|save|log|zip)$")))
                     throw new InvalidDataException("Im Git-Stand befinden sich unpassende Dateien. Prüfe die Dateiliste.");
-                Git("-c user.name=Nordwache -c user.email=noreply@localhost commit -a -m "+Q("Nordwache "+tag));
+                Git("-c user.name=Nordwache -c user.email=noreply@localhost commit -a -m "+Q("Sicherheit Nord Simulator "+tag));
             }
             var sha=Git("rev-parse HEAD");
             if(!Regex.IsMatch(sha,@"\A[0-9a-f]{40}\z"))throw new InvalidDataException("Ungültiger Git-Stand.");

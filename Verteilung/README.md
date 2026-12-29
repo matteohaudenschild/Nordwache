@@ -1,5 +1,7 @@
 # Updates und Veröffentlichung
 
+**Sicherheit Nord Simulator** verwendet den bisherigen technischen Paketnamen `Nordwache`, damit auch Version 2.1 das nächste Update erkennt.
+
 Im [Windows-Download](https://github.com/matteohaudenschild/Nordwache/releases/latest/download/Nordwache-Windows-x64.zip) ist das Update-Programm bereits enthalten. Öffne im Spiel **Teilen & Updates** oder starte **Nordwache-Update.exe** direkt. Beim Spielen ist keine Verbindung zu GitHub nötig.
 
 ## Programme selbst kompilieren
@@ -18,7 +20,7 @@ Das Spiel lässt sich einzeln starten. Ein selbst kompilierter Build gehört zu 
 
 ## Aufbau einer Veröffentlichung
 
-Die stabile Version erhält einen Git-Tag nach dem Muster `v2.1.0`. Unter **Releases** liegen `Nordwache-Windows-x64.zip` und `Nordwache-Windows-x64.zip.sha256`. Die ZIP enthält genau diese fünf Dateien im Unterordner `Nordwache`.
+Die stabile Version erhält einen Git-Tag nach dem Muster `v3.0.0`. Unter **Releases** liegen `Nordwache-Windows-x64.zip` und `Nordwache-Windows-x64.zip.sha256`. Die ZIP enthält genau diese fünf Dateien im Unterordner `Nordwache`.
 
 - `Nordwache.exe`
 - `Nordwache-Update.exe`

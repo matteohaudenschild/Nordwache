@@ -1,0 +1,55 @@
+# Modelle und Tests
+
+Zum Bearbeiten des Spiels reichen die mitgelieferten Ressourcen und Godot 4.7.2. Öffne im Projektstamm **project.godot** und drücke **F5**. Alle folgenden Schritte sind optional. Die Befehle sind für PowerShell 7 auf Windows x64 gedacht und beginnen im Projektstamm.
+
+## Das Dienstfahrzeug in Blender bearbeiten
+
+[Revier21.blend](Revier21.blend) enthält den Wagen samt vier eingebetteten Bildern, Beleuchtung und einer Studiokamera. Öffne die Datei in Blender 4.5 LTS. Die Karosserie hat eine eigene UV-Karte für die Beklebung. **F12** rendert die Studioansicht. Die Spielfassung erzeugt das Skript [Fahrzeuge.py](Fahrzeuge.py) aus den Ausgangsmodellen. Änderungen an der Studiokopie allein erscheinen daher noch nicht im Spiel.
+
+| Änderung | Zuständige Datei |
+| --- | --- |
+| Beschriftung, Nummernschilder, Tacho | `cpp/Flotte.hpp` |
+| UV-Projektion, Räder, Anbauteile und Modellstufen | `Werkstatt/Fahrzeuge.py` |
+| Cockpit, Lenkrad und Bedienelemente | `cpp/Lichter.hpp` |
+| Radstand, Masse, Lenkung und Bremsen | `code/Fahrwerk.gd` |
+| Lack, Dellen, Glas und Nässe | `code/Fahrzeug.gdshader`, `code/Scheiben.gdshader` |
+| Bäume, Fahrräder und Stadtmobiliar | `Werkstatt/Kiez.py`, `code/Kiez.gd` |
+
+## Modelldaten neu erzeugen
+
+Die getestete Werkzeugkette besteht aus Blender 4.5.18 LTS, gltfpack 1.3, Node.js 24 und PowerShell 7. Der erste Lauf braucht Internetzugang. Beim nächsten Lauf verwendet das Skript die bereits geprüften Dateien. Die Dateipfade im Beispiel lassen sich durch eigene Pfade ersetzen.
+
+```powershell
+.\Werkstatt\Nachbauen.ps1 -Blender 'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe' -Gltfpack 'C:\Tools\gltfpack.exe' -Node 'node.exe'
+```
+
+[Modelle.json](Modelle.json) benennt die benötigten CC0-Modelle von [tevy.dev](https://tevy.dev/) und ihre SHA-256-Prüfsummen. Das Skript prüft auch den verwendeten [Basis-Universal-Transcoder](https://github.com/BinomialLLC/basis_universal). [gltfpack](https://github.com/zeux/meshoptimizer/tree/master/gltf) erzeugt lesbare Geometrie und reduzierte Modellstufen. Danach extrahiert `Karten.cjs` die Materialkarten. Blender schreibt die Modelle in das lokale Spielformat.
+
+- In `.build\Werkstatt\Ausgabe\art` liegen die drei Spielressourcen `fuhrpark.nord`, `kiez.nord` und `reifen_normal.png`. Mit dem zusätzlichen Schalter `-Uebernehmen` ersetzt das Skript diese drei Dateien im Projekt.
+- Unter `.build\Werkstatt\Modelle` entstehen die Blender-Datei und zwei GLB-Fassungen. Die zusammengefasste Fassung für das Unreal-Studio heißt `Revier21_Studio.glb`.
+- Nach Änderungen an den C++-Texturgeneratoren zuerst mit `Bauen.cmd --eigenstaendig` die Texturen neu erzeugen. Danach die Modelle neu aufbauen. Für einen Spieltest reicht dann F5. Für die EXE erneut bauen.
+
+## Fahrzeug in Unreal Engine prüfen
+
+Die [Unreal-Projektvorlage](Unreal/Revier21.uproject) dient der Prüfung des Dienstwagens. Darin entsteht eine eigene Szene mit Fahrzeug, Boden, Licht und Kamera. Die spielbare Stadt und die Schichten laufen in Godot. Die Vorlage enthält keine lokalen Editor- oder Cache-Dateien.
+
+```powershell
+$env:UE_EDITOR = 'C:\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe'
+.\Werkstatt\Unreal.ps1 -Oeffnen
+```
+
+Der Aufruf legt eine neue Arbeitskopie unter `.build\UE-…\Revier21` an. Das Skript importiert `Unreal\Modelle\Revier21.glb`, speichert die Karte und öffnet sie zur Prüfung in einem zweiten Editorprozess. Es prüft Dateihash, Maße, Geometrie, Materialien und Kollisionsform. Ohne `-Oeffnen` bleibt der Editor nach der Prüfung geschlossen. Die Prüfung verwendet Direct3D 11 und für diese beiden Prozesse englische Testtexte. Die Sprache der normalen Editoroberfläche bleibt unverändert.
+
+Der Bericht `Fahrzeug.json` und die Protokolle stehen neben der kopierten `.uproject`. Öffne zum Weiterarbeiten diese Kopie. Ein weiterer Aufruf des Skripts legt eine neue an. Um eine eigene Modellfassung zu testen, ersetze vor dem Aufruf `Werkstatt\Unreal\Modelle\Revier21.glb` durch deine zusammengefasste GLB. Die Prüfung erwartet einen Wagen ähnlicher Größe und Detailstufe.
+
+## Spiel prüfen
+
+```powershell
+$env:GODOT4 = 'C:\Godot\Godot_v4.7.2-stable_win64.exe'
+.\Werkstatt\Testen.ps1
+.\Werkstatt\Testen.ps1 -MitDienst -Bildschirm -Messung -Verkehr 600
+```
+
+Der erste Aufruf testet unter anderem den Fahrzeugwechsel, Insassen, Bremswege, Kollisionen, Lenkung, Einparkhilfe, Eingaben, Speicherstände und Grafikautomatik. Der zweite ergänzt drei vollständige Schichten, echte Menübilder, eine Bildratenmessung und zehn simulierte Minuten Verkehr. Für die beiden Grafiktests muss ein Bildschirmtreiber mit Direct3D 11 verfügbar sein. Die Tests schicken simulierte Eingaben an Godot. Ein angeschlossenes Gamepad ist nicht erforderlich.
+
+Die Tests laufen mit getrennten Testdaten. Die Bildratenmessung vergleicht feste Einstellungen auf **Ausgewogen** bei 1152 × 648 Pixeln. Andere Programme und die Auslastung der Grafikkarte beeinflussen die Ergebnisse. Die Protokolle stehen in `.build\Protokolle`.

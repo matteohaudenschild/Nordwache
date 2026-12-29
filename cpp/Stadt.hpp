@@ -23,26 +23,26 @@ void roadsign(float x,float z,float a,bool park){
 }
 void streets(){
  model("strasse");
- C road=0x5b5d65,tar=0x4f535b,paint=0xdddcca;
+ C road=0x5b5d65,tar=0x4f535b,paint=0xe7e6dc;
  // Die durchlaufenden Asphaltbahnen entstehen in Viertel.hpp.
  floorAt(0,-6,54,42.4,road,"asphalt",4.4,-.061);
  for(int i:{-1,1}){
   floorAt(33*i,-6,12.0,41,tar,"asphalt",5,-.017);
   for(float x:{29.5f*i,36.5f*i}){
-   floorAt(x,-6,.104,38,paint,"base",1,-.005);
-   if(x>0)floorAt(x-33,-35,.104,5,paint,"base",1,-.005);
+   floorAt(x,-6,.104,38,paint,"fahrbahnfarbe",1,-.005);
+   if(x>0)floorAt(x-33,-35,.104,5,paint,"fahrbahnfarbe",1,-.005);
   }
-  for(int j=0;j<10;j++)floorAt(33*i,-24+j*4,.135,2.12,paint,"base",1,-.003);
+  for(int j=0;j<10;j++)floorAt(33*i,-24+j*4,.135,2.12,paint,"fahrbahnfarbe",1,-.003);
  }
  for(float z:{20.88f,-33.16f}){
   floorAt(0,z,53.79,11.31,tar,"asphalt",5,-.016);
-  for(int i=0;i<13;i++)floorAt(-24+4*i,z,2.08,.125,paint,"base",1,-.003);
+  for(int i=0;i<13;i++)floorAt(-24+4*i,z,2.08,.125,paint,"fahrbahnfarbe",1,-.003);
   for(float d:{-3.54f,3.54f}){
    for(int i=0;i<10;i++){
     float x=-22.5f+i*5.0f;
     if(z>0&&d<0&&x>12)continue;
-    floorAt(x,z+d,4.91,.087,paint,"base",1,-.004);
-    floorAt(x-2.46f,z+d*1.23f,.078,1.524f,paint,"base",1,-.005);
+    floorAt(x,z+d,4.91,.087,paint,"fahrbahnfarbe",1,-.004);
+    floorAt(x-2.46f,z+d*1.23f,.078,1.524f,paint,"fahrbahnfarbe",1,-.005);
    }
   }
  }
@@ -59,13 +59,12 @@ void streets(){
  }
  for(float x:{-22.1f,22.64f})for(float z:{20.87f,-33.16f}){
   if(x>0&&z>0)continue;
-  for(int j=-5;j<=5;j++)floorAt(x,z+j*.92f,2.92,.427,0xe3e1d7,"base",1,-.001);
+  for(int j=-5;j<=5;j++)floorAt(x,z+j*.92f,2.92,.427,0xe3e1d7,"fahrbahnfarbe",1,-.001);
  }
- for(float z:{-23.48f,11.44f})for(float x:{-33.f,33.f})for(int j=-5;j<=5;j++)floorAt(x+j*.92,z,.438,2.52,0xe0dfd4,"base",1,-.001);
+ for(float z:{-23.48f,11.44f})for(float x:{-33.f,33.f})for(int j=-5;j<=5;j++)floorAt(x+j*.92,z,.438,2.52,0xe0dfd4,"fahrbahnfarbe",1,-.001);
  for(float x:{-22.84f,-13.6f,-4.36f,4.88f,14.12f,23.36f}){
   for(float z:{-27.69f,15.562f,26.345f,-38.69f}){
-   floorAt(x,z,.47,.374,0x40474a,"base",1,.001);
-   for(int j=-3;j<=3;j++)floorAt(x+j*.054f,z,.027,.342,0x191d21,"base",1,.005);
+   place("gitter",{x,.003,z});
   }
  }
  for(float x:{-19.64f,-5.7f,9.78f,24.45f}){
@@ -104,8 +103,9 @@ void foliage(){
   for(int i=-2;i<=2;i++){
    float h=randomf(.51,.91);
    V q=p+Y*.596+X*(i*.811);
-   ball(q,{.58,h,.648},0x68884a,8,5,"rasen",.17);
-   bough(q+Y*.26,.665,0x819e42,5);
+   V base=p+Y*.362+X*(i*.811);
+   place("wacholder",base,h*9,{.504f,h*.668f,.579f});
+   for(int j:{-1,1})place("busch",base+Z*(j*.505f),h*4.18f,{1.27f,h*1.52f,1.12f});
   }
   spot(p.x,p.z,6.5,3.75,.87);
  }

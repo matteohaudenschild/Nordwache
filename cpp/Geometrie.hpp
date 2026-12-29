@@ -177,7 +177,7 @@ void saveWorld(const string& path){
  for(auto& [key,model]:scene){
   printString(file,key);count(model.size());size_t n=0;
   for(auto& [mat,s]:model){
-   if(mat=="lack"||mat=="autoglas")polished(s);
+   if(mat=="lack"||mat=="autoglas"||mat=="velours"||mat=="zierleiste"||mat=="uniformstoff")polished(s);
    if(mat=="leder"||mat=="stoff"){
     float q=mat=="leder"?.157f:.267f;
     for(auto& uv:s.uv){uv.u*=q;uv.v*=q;}

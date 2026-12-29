@@ -62,7 +62,7 @@ namespace Nordwache
                         Vertrauen.Lesen(daten);
                         File.WriteAllBytes(Path.Combine(dir,Vertrauen.Siegel),daten);
                     }
-                    Console.WriteLine("Freigabe für Nordwache "+v+" signiert.");
+                    Console.WriteLine("Freigabe für Sicherheit Nord Simulator "+v+" signiert.");
                 }else if(args.Length==3 && args[0]=="packen"){
                     Paket.Verpacken(args[1],args[2],Paket.Still);
                     Console.WriteLine(Vertrauen.Hash(args[2])+"  "+Path.GetFileName(args[2]));

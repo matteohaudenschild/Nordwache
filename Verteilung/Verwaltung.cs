@@ -72,7 +72,7 @@ namespace Nordwache
             }else File.Move(quelle,ziel);
         }
         static void Verteilen(Version v){
-            if(Paket.SpielLaeuft(dist))throw new IOException("Schließe Nordwache und das Update-Programm vor dem Erstellen.");
+            if(Paket.SpielLaeuft(dist))throw new IOException("Schließe Sicherheit Nord Simulator und das Update-Programm vor dem Erstellen.");
             if(Vertrauen.ExeVersion(Path.Combine(dist,"Nordwache.exe"))!=v)
                 throw new IOException("Baue vor dem Verpacken die aktuelle Spielversion.");
             if(File.ReadAllText(Path.Combine(code,"Repository.txt")).Trim()!=Vertrauen.Ziel ||
@@ -85,7 +85,7 @@ namespace Nordwache
             string zip=Path.Combine(pfad,Vertrauen.Archiv);
             try{
                 var stand=v.ToString(3);
-                File.WriteAllText(version,"using System.Reflection;[assembly: AssemblyVersion(\""+stand+".0\")][assembly: AssemblyFileVersion(\""+stand+".0\")][assembly: AssemblyProduct(\"Nordwache\")][assembly: AssemblyTitle(\"Nordwache - Teilen und Updates\")]",utf8);
+                File.WriteAllText(version,"using System.Reflection;[assembly: AssemblyVersion(\""+stand+".0\")][assembly: AssemblyFileVersion(\""+stand+".0\")][assembly: AssemblyProduct(\"Nordwache\")][assembly: AssemblyTitle(\"Sicherheit Nord Simulator - Teilen und Updates\")]",utf8);
                 var updater=Path.Combine(pfad,"Nordwache-Update.exe");
                 string bild=Path.Combine(projekt,"docs","Vorschau.png");
                 if(!File.Exists(bild))bild=Path.Combine(dist,"Vorschau.png");
@@ -96,7 +96,7 @@ namespace Nordwache
                     var name=Path.Combine(dist,doc);
                     var quelle=doc=="Lizenzen.txt" ? Path.Combine(projekt,doc) : Path.Combine(projekt,"docs",doc);
                     var content=File.ReadAllText(File.Exists(quelle)?quelle:name);
-                    var aktuell=Regex.Replace(content,@"\A(Nordwache |NORDWACHE\r?\n[^\r\n]*?Version )[0-9.]+",m=>m.Groups[1].Value+stand);
+                    var aktuell=Regex.Replace(content,@"\A(Sicherheit Nord Simulator |SICHERHEIT NORD SIMULATOR\r?\n[^\r\n]*?Version )[0-9.]+",m=>m.Groups[1].Value+stand);
                     File.WriteAllText(name,aktuell,utf8);
                     if(File.Exists(quelle) && content!=aktuell) File.WriteAllText(quelle,aktuell,utf8);
                 }
@@ -144,9 +144,9 @@ namespace Nordwache
                     else throw new ArgumentException("Erwartet --packen, --pruefen oder --ziel.");
                     return 0;
                 }
-                Console.Title="Nordwache | GitHub und Spielversionen";
+                Console.Title="Sicherheit Nord Simulator | GitHub und Spielversionen";
                 while(true){
-                    Titel("NORDWACHE   /   VERSIONEN UND GITHUB");
+                    Titel("SICHERHEIT NORD SIMULATOR   /   VERSIONEN UND GITHUB");
                     Zeile("Lokales Spiel    "+Stand());
                     Zeile("GitHub-Ziel      "+GitHub.Repo+"\n");
                     Zeile("1   Fertige ZIP auf GitHub veröffentlichen");

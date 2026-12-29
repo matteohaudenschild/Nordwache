@@ -23,3 +23,13 @@ export_credentials.cfg
 .DS_Store
 Thumbs.db
 desktop.ini
+*.blend[0-9]*
+__pycache__/
+*.pyc
+/Werkstatt/Unreal/Binaries/
+/Werkstatt/Unreal/Content/
+/Werkstatt/Unreal/DerivedDataCache/
+/Werkstatt/Unreal/Intermediate/
+/Werkstatt/Unreal/Saved/
+/Werkstatt/Unreal/Fahrzeug.json
+/Werkstatt/Fahrzeugstudie.png

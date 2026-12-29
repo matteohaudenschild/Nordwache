@@ -1,6 +1,5 @@
 #pragma once
 #include "Park.hpp"
-#include "Strassenauto.hpp"
 namespace Berlin{
 void quarter(int i,int j){
  float w=cols[i+1]-cols[i]-12.f,d=rows[j+1]-rows[j]-12.f;
@@ -121,7 +120,7 @@ void skyline(){
 }
 void district(){
  using namespace Berlin;
- prototypes();commuter();streetparts();
+ prototypes();streetparts();
  roads();canal();park();
  for(int i=0;i<5;i++)for(int j=0;j<6;j++)quarter(i,j);
  skyline();

@@ -55,6 +55,6 @@ int wmain(int argc,wchar_t**argv){
   ok&=!!UpdateResourceW(edit,e.kind,e.resource(),e.lang,bytes,count);
  }
  if(!EndUpdateResourceW(edit,ok?FALSE:TRUE) || !ok)return 6;
- std::cout<<"Nordwache: Symbol und Versionsangaben fertig.\n";
+ std::cout<<"Sicherheit Nord Simulator – Symbol und Versionsangaben fertig.\n";
  return 0;
 }

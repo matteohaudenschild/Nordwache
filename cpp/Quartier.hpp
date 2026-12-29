@@ -10,16 +10,42 @@ void logo(V o,V h,float height,int id){
  V a=o-h*.5-Y*(height*.5);
  quad(a,a+h,a+h+Y*height,a+Y*height,white,"laeden",.99,.059f,.005f,id/16.f+.00175f);
 }
-void trafficLight(V o,V f,int mode){
+// Eine Anzeige besteht aus drei abgeschirmten Linsen. Der seitliche
+// UV-Versatz codiert die Phasenverschiebung für den Materialstapel.
+void signalHead(V mid,V f,int phase,float scale){
  V h=Y.cross(f);
- tube(o,o+Y*3.48,.071,.061,steel,8,"stahl");
- cuboid(o+Y*2.83+f*.115,h*.372,Y*.96,f*.244,black);
+ cuboid(mid-f*.017,h*(.416*scale),Y*(1.015*scale),f*.149,0x151f20);
+ cuboid(mid+f*.062,h*(.392*scale),Y*(.992*scale),f*.018,0xadb4ae);
+ cuboid(mid+f*.078,h*(.367*scale),Y*(.967*scale),f*.016,0x192323);
  for(int j=0;j<3;j++){
-  V p=o+Y*(3.125-j*.29)+f*.241;
-  tube(p,p+f*.073,.116,.122,coal,8);
-  tube(p+f*.077,p+f*.081,.094,.094,j==mode?C(j==0?0xff6153:0x50eda2):C(0x243b3b),9,"licht");
+  V p=mid+Y*((1-j)*.296*scale)+f*.089;
+  tube(p,p+f*.042,.131*scale,.124*scale,0x101d20,12,"base",false);
+  V a=p-h*(.125*scale)-Y*(.125*scale)+f*.044;
+  C c=j==0?C(0xff0000):j==1?C(0x00ff00):C(0x0000ff);
+  V u=h*(.25*scale),v=Y*(.25*scale);
+  quad(a,a+u,a+u+v,a+v,c,"ampel",1,1,2*phase,0,1);
+  for(int n=0;n<6;n++){
+   auto edge=[&](int k){
+    float angle=(k-3)*.455;
+    return p+f*.028+(h*sin(angle)+Y*cos(angle))*(.127*scale);};
+   auto brim=[&](int k){return edge(k)+f*(.041+.099*cos((k-3)*.455));};
+   quad(edge(n),brim(n),brim(n+1),edge(n+1),0x293438);
+   quad(edge(n+1),brim(n+1),brim(n),edge(n),0x101819);
+  }
  }
- block(o.x,o.z,.146,.146);
+}
+void trafficLight(V o,V f,int phase){
+ V h=Y.cross(f),side=o+h*6.776f+f*6.611f;
+ const C green=0x465854;
+ tube(side,side+Y*5.24,.088,.068,green,10,"stahl");
+ tube(side,side+Y*.347,.134,.119,green,10,"stahl");
+ tube(side+Y*5.21,side+Y*5.736-h*.562,.072,.062,green,10,"stahl");
+ tube(side+Y*5.736-h*.562,side+Y*5.736-h*5.11,.065,.051,green,10,"stahl");
+ tube(side+Y*5.74-h*4.952,side+Y*5.004-h*4.952,.04,.04,green,8,"stahl");
+ signalHead(side+Y*2.83+f*.19,f,phase,1.);
+ signalHead(side+Y*5.066-h*4.952+f*.153,f,phase,1.171);
+ panel(o+h*1.831+f*12.69-Y*.003,h*3.47,-f*.272,kreide,"fahrbahnfarbe");
+ block(side.x,side.z,.229,.229,5.49);
 }
 void signboard(V o,V f,int id){
  V h=Y.cross(f);
@@ -94,25 +120,25 @@ void route(int i,int j,bool across){
   panel(p-Y*.003f,h*.763,-f*.763,white,"schacht");
  }
  if(original)return;
- for(float t=8;t<len-7.5;t+=5.5)panel(center+h*t-Y*.011,h*2.714,-f*.118,kreide);
+ for(float t=8;t<len-7.5;t+=5.5)panel(center+h*t-Y*.011,h*2.714,-f*.118,kreide,"fahrbahnfarbe");
  for(int d:{-1,1}){
-  panel(o+f*(d*3.615)-Y*.011,h*(len-15),-f*.087,kreide);
+  panel(o+f*(d*3.615)-Y*.011,h*(len-15),-f*.087,kreide,"fahrbahnfarbe");
   if(!across&&j==4)continue; // Brücken bleiben frei
   for(float t=10;t<len-9;t+=5.36f){
    V p=center+h*t+f*(d*4.74);
-   panel(p-Y*.01,h*.078,-f*1.025,kreide);
+   panel(p-Y*.01,h*.078,-f*1.025,kreide,"fahrbahnfarbe");
    if(t<len-13&&((int(t)+i+j+d)%5==0)){
     V a=p+h*2.677;
     int type=(i*5+j*3+int(t))%4;
     place("parkauto"+std::to_string(type),a,(across?-pi*.5f:pi)+(d<0?pi:0));
-    block(a.x,a.z,across?4.21:1.824,across?1.824:4.21,1.49);
+    // Die Kollisionsform folgt dem Wagen auch nach einem Fahrerwechsel.
    }
   }
  }
  if((i+j)%3==0 || (!across&&j==4)){
   for(int s:{-1,1})for(int a=-5;a<=5;a++){
    V p=o+h*(s*(len*.5-8.38))+f*(a*.94);
-   panel(p-Y*.003,h*2.386,-f*.387,0xdbdacf);
+   panel(p-Y*.003,h*2.386,-f*.387,0xdbdacf,"fahrbahnfarbe");
   }
  }
 }
@@ -127,8 +153,9 @@ void roads(){
    V o{x,0,z};int s=i==1?1:-1;
    if(j==1||j==3||j==5){
     for(int q:{1,-1}){
-     trafficLight(o+X*(6.65*q)+Z*(6.684*q),X*q,0);
-     trafficLight(o+X*(6.68*q)-Z*(6.642*q),-Z*q,2);
+     int phase=(i*7+j*11)%38;
+     trafficLight(o,X*q,phase);
+     trafficLight(o,-Z*q,(phase+19)%38);
     }
    }else signboard(o+X*(s*6.834)+Z*6.92,-Z,j==0?9:(j==4?8:13));
   }

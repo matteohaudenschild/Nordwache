@@ -3,6 +3,7 @@ render_mode cull_back, specular_schlick_ggx;
 uniform sampler2D farbe : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D arm : repeat_enable, filter_linear_mipmap;
+uniform sampler2D patina : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 pegel = vec3(1.);
 uniform float staerke = 0.7;
 uniform float rauheit = .9;
@@ -44,37 +45,55 @@ void fragment(){
  float r=0.;
  vec3 surface=texture(relief,UV).rgb;
  float wet=0.;
+ vec4 detail=vec4(.5,.0,.5,.5);
  if (!lokal) {
   vec4 plan=texture(licht,(world.xz+vec2(256.,231.))/512.);
   float ground=1.-smoothstep(.2,2.4,world.y);
   float occlusion=1.-(1.-plan.r)*ground;
   float indirect=1.-plan.a*.36*(1.-spaet)*ground*auf;
   rgb*=occlusion*indirect;
+  if(auf>.57 && nass>.05 && world.y<.35) {
+   detail=texture(patina,world.xz/16.);
+   vec4 large=texture(patina,world.zx*vec2(-.02457,.02457)+.26);
+   float path=mix(.37,1.,strasse);
+   rgb*=clamp(1.+((detail.r-.5)*.214+(large.r-.5)*.258)*path,.836,1.21);
+   rgb*=1.-detail.g*.599*strasse;
+   rgb+=vec3(.042,.032,.016)*max(detail.b-.47,0.)*path;
+   rgb*=1.+(detail.a-.5)*.166;
+   surface.rg+=(detail.aa-.5)*.061;
+   kan.g=clamp(kan.g+(large.b-.5)*.258, .19,1.);
+  }
   float light=plan.g*ground*spaet;
   EMISSION=light*vec3(1.,.693,.318)*(.045+rgb*.478);
   r=plan.b*strasse*auf;
-  rgb*=1.-r*.184;
+  rgb*=1.-r*(.155+.083*detail.r);
+  if(strasse>.5){
+   float grime=smoothstep(.57,.84,detail.b)*(1.-r);
+   rgb=mix(rgb,rgb*vec3(.842,.827,.791),grime);
+   // Feinkörniger Splitt mit sanfter Aufhellung an alten Rollspuren.
+   rgb*=vec3(1.012,1.,.992)*(.992+.079*(detail.a-.5));
+   surface.rg=mix(surface.rg,vec2(.5),.136+.069*r);
+  }
   if (regen>.01 && auf>.6 && nass>.05 && world.y<.34) {
    vec3 path=world-CAMERA_POSITION_WORLD;
    float fresnel=pow(1.-clamp(-normalize(path).y,.0,1.),2.);
-   vec2 noise=texture(farbe,world.xz*.137+vec2(.284,.217)).rg;
-   float pool=smoothstep(.764,1.021,dot(noise*pegel.rg,vec2(.484,.526))-.063*r);
-   wet=nass*regen*(.431+.569*pool);
+   float pool=smoothstep(.499,.685,detail.b-.065*r-.34*detail.g);
+   wet=nass*regen*(.312+.688*pool);
    vec2 ripple=tropfen(world.xz*1.84,TIME*1.16);
-   vec2 bump=(surface.rg-.5)*mix(.21,.036,pool)+ripple*.067;
+   vec2 bump=(surface.rg-.5)*mix(.17,.032,pool)+ripple*.067;
    vec2 uv=vec2(SCREEN_UV.x,1.-SCREEN_UV.y);
    vec3 image=mix(vec3(.424,.513,.597),vec3(.278,.252,.324),spaet);
    if (spiegel>.5) image=texture(nassbild,clamp(uv+bump,vec2(.008),vec2(.992))).rgb;
    float amount=wet*(.123+.552*fresnel+.123*pool);
    EMISSION+=(image*amount+vec3(.12,.134,.18)*wet*.174)*occlusion+light*vec3(.216,.155,.066);
-   rgb*=1.-wet*.471;
+   rgb*=1.-wet*.589;
    surface.rg+=ripple*.39;
   }
  }
  ALBEDO=min(rgb,vec3(.985))*mix(.65,1.,kan.r);
  NORMAL_MAP=surface;
  NORMAL_MAP_DEPTH=staerke;
- ROUGHNESS=clamp(kan.g*rauheit-r*.131-wet*.423,.19,.99);
+ ROUGHNESS=clamp(kan.g*rauheit-r*.106-wet*.43,.161,.99);
  SPECULAR=.29;
  AO=kan.r;
 }

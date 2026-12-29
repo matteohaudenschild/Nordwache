@@ -1,17 +1,27 @@
 extends Node
+var quiet:=DisplayServer.get_name()=="headless"
 var clips: Dictionary={}
 var players: Array[AudioStreamPlayer]=[]
 var background:AudioStreamPlayer
 var rain:AudioStreamPlayer
 var engine:AudioStreamPlayer
+var idle:AudioStreamPlayer
+var loaded:AudioStreamPlayer
+var roof:AudioStreamPlayer
 var tyres:AudioStreamPlayer
+var road:AudioStreamPlayer
+var scrub:AudioStreamPlayer
+var slip:AudioStreamPlayer
+var knock:=0
 var index:=0
 var last_step:=0
 var last_land:=0
+var park_timer:=0.
+var relay:=0
 var engine_pitch:=.75
 var volume:=.64
 var gate_big:=false
-const LEVELS={"knall":-8,"wechsel":-15,"treffer":-12,"hieb":-15,"metall":-20,"stein":-16,"tuer":-10,"klick":-15,"ok":-21,"nein":-19,"tor":-14,"radio":-17,"stopp":-13,"hupe":-22}
+const LEVELS={"rangieren":-26,"knall":-8,"wechsel":-15,"treffer":-12,"hieb":-15,"metall":-20,"stein":-16,"tuer":-10,"klick":-15,"ok":-21,"nein":-19,"tor":-14,"radio":-17,"stopp":-13,"hupe":-22}
 
 func source(clip:AudioStream=null,level:=-22.) -> AudioStreamPlayer:
 	var player:=AudioStreamPlayer.new()
@@ -19,24 +29,36 @@ func source(clip:AudioStream=null,level:=-22.) -> AudioStreamPlayer:
 	add_child(player)
 	if clip!=null:
 		player.stream=clip
-		player.play()
+		if not quiet:player.play()
 	return player
 
 func build():
-	for key in ["knall","wechsel","treffer","hieb","metall","stein","regen","stadt","motor","rollen","tor","hupe","klick","stopp","ok","nein","tuer","radio","tritt0","tritt1","tritt2","tritt3"]:
+	for key in ["blech","schramme","fahrbahn","schlupf","kante","rangieren","knall","wechsel","treffer","hieb","metall","stein","regen","stadt","leerlauf","regendach","antrieb","motor","rollen","tor","hupe","klick","stopp","ok","nein","tuer","radio","tritt0","tritt1","tritt2","tritt3"]:
 		clips[key]=load("res://audio/"+key+".wav")
 	for i in 12: players.append(source())
 	background=source(clips["stadt"],-24.)
 	rain=source(clips["regen"],-80.)
 	engine=source(clips["motor"],-80.)
+	idle=source(clips["leerlauf"],-80.)
+	loaded=source(clips["antrieb"],-80.)
+	roof=source(clips["regendach"],-80.)
 	tyres=source(clips["rollen"],-80.)
+	road=source(clips.fahrbahn,-80.)
+	scrub=source(clips.schramme,-80.)
+	slip=source(clips.schlupf,-80.)
 
 func set_volume(v:float):
 	volume=clampf(v,0.,1.)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(volume,.00001)))
 	AudioServer.set_bus_mute(0,volume<.001)
 
+func stop_all():
+	quiet=true
+	for sound in get_children():
+		if sound is AudioStreamPlayer:sound.stop()
+
 func play(key:String):
+	if quiet:return
 	if not clips.has(key):return
 	var player=players[index]
 	player.stream=clips[key]
@@ -46,21 +68,77 @@ func play(key:String):
 	player.play()
 	index=(index+1)%players.size()
 
+func custom(key:String,gain:float,pitch:float):
+	if quiet:return
+	var player=players[index]
+	player.stream=clips[key]
+	player.volume_db=gain
+	player.pitch_scale=pitch
+	player.play()
+	index=(index+1)%players.size()
+
+func impact(b):
+	var ratio:float=clampf(b.motor.impact_speed/11.,.11,1.)
+	var pitch:float=clampf(sqrt(1300./b.motor.mass),.814,1.06)
+	if b.stop_cause=="Bordsteinkontakt":
+		custom("kante",-12.-9.*(1.-ratio),pitch*.91)
+	else:
+		custom("blech",-5.-18.*(1.-ratio),pitch*(1.119-.317*ratio))
+		if ratio>.52:custom("kante",-15.,pitch*.73)
+
 func update(s,b,dt:float,playing:bool,menu:bool):
 	var in_car:bool=b.driving and playing
-	var rpm:float=absf(b.speed)*.204
-	engine_pitch=lerpf(engine_pitch,.661+rpm+(.25 if absf(b.throttle)>.1 and not b.slowing else 0.),1.-exp(-dt*5.4))
+	if in_car and not quiet and relay!=b.indicators.changed:
+		relay=b.indicators.changed
+		var tap=players[index]
+		tap.stream=clips.klick
+		tap.volume_db=-27. if b.cockpit else -37.
+		tap.pitch_scale=.73 if b.indicators.active!=0 else .518
+		tap.play()
+		index=(index+1)%players.size()
+	if in_car and b.motor.gear<0 and b.optics.closest<2.8:
+		park_timer-=dt
+		if park_timer<=0.:
+			play("rangieren")
+			park_timer=.111+.622*smoothstep(.22,2.77,b.optics.closest)
+	else:park_timer=0.
+	var rpm:float=clampf(b.motor.rpm,740.,5550.)
+	var pedal:float=b.motor.pedal
+	var bass=clampf(1335./b.motor.mass,.79,1.091)
+	engine_pitch=lerpf(engine_pitch,clampf(rpm/1890.,.528,2.14)*bass,1.-exp(-dt*12.7))
 	engine.pitch_scale=engine_pitch
-	tyres.pitch_scale=.65+rpm*.49
-	var motor_level:float=-18.+minf(4.,absf(b.speed)) if in_car else -80.
+	idle.pitch_scale=clampf(.78+rpm/3340.,.9,1.47)*bass
+	loaded.pitch_scale=clampf(.53+rpm/1550.,.94,3.54)*bass
+	var mix_speed=1.-exp(-dt*7.6)
+	var load_amount=float(in_car)*(1.-.53*float(b.slowing))
+	var power=smoothstep(960.,2100.,rpm)
+	var shell:float=-3. if b.cockpit else .0
+	idle.volume_db=lerpf(idle.volume_db,-13.-power*13.+shell if in_car else -80.,mix_speed)
+	loaded.volume_db=lerpf(loaded.volume_db,-26.+power*8.+load_amount*pedal*7.2+shell if in_car else -80.,mix_speed)
+	tyres.pitch_scale=.61+minf(1.37,absf(b.speed)*.067)
+	var blend:=1.-exp(-dt*8.)
+	var v:float=absf(b.speed)
+	if knock!=b.motor.knock and in_car:
+		knock=b.motor.knock
+		custom("kante",-28.8+10.*b.motor.tick_strength,1.264-.173*b.motor.tick_strength)
+	road.pitch_scale=.726+.498*smoothstep(.62,20.9,v)
+	var gain:float=(-21. if b.cockpit else -17.)+5.2*float(s.k.wetter.regen)
+	road.volume_db=lerpf(road.volume_db,gain-19.*(1.-smoothstep(.0,12.9,v)) if in_car and v>.24 else -80.,blend)
+	var slide:float=maxf(b.motor.slide,.357 if b.handbrake and v>5.86 else .0)
+	var sliding:float=smoothstep(.032,.34,slide)*smoothstep(3.,11.,v)
+	slip.pitch_scale=.901+sliding*.136+.016*sin(b.motor.odometry*1.28)
+	slip.volume_db=lerpf(slip.volume_db,-45.+sliding*18.+shell-6.*float(s.k.wetter.regen) if in_car and sliding>.034 else -80.,blend)
+	scrub.pitch_scale=.748+.41*b.motor.scuff
+	scrub.volume_db=lerpf(scrub.volume_db,-32.+b.motor.scuff*19.+shell if in_car and b.motor.scuff>.064 else -80.,1.-exp(-dt*23.))
+	var motor_level:float=-31.+8.*power-2.*float(b.slowing)+shell+pedal*3.1 if in_car else -80.
 	if s.duty==5 and s.van.visible and not b.driving and playing and s.phase in ["enter","back"]:
 		motor_level=-22.-b.pos.distance_to(Vector2(17.743,s.van_z))*.74
 		engine.pitch_scale=1.18
-	var blend:=1.-exp(-dt*8.)
 	engine.volume_db=lerpf(engine.volume_db,motor_level,blend)
-	tyres.volume_db=lerpf(tyres.volume_db,-36.+minf(12.,absf(b.speed)*1.45) if in_car and absf(b.speed)>.32 else -80.,blend)
+	tyres.volume_db=lerpf(tyres.volume_db,-37.+minf(12.,absf(b.speed)*1.22)+b.motor.slide*7.3+float(s.k.wetter.regen)*3.1 if in_car and absf(b.speed)>.32 else -80.,blend)
 	var shelter=in_car and b.cockpit or s.in_booth()
-	var rain_gain=-28. if not playing else -22. if shelter else -11.
+	roof.volume_db=lerpf(roof.volume_db,-15. if in_car and b.cockpit and s.k.wetter.regen else -80.,blend*.77)
+	var rain_gain=-31. if not playing else -28. if shelter else -12.
 	rain.volume_db=lerpf(rain.volume_db,rain_gain if s.k.wetter.regen else -80.,blend*.62)
 	background.volume_db=lerpf(background.volume_db,-27. if menu else -33. if not playing else -24. if in_car or s.in_booth() else -18.,blend)
 	if playing and b.step_count!=last_step and not in_car:

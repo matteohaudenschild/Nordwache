@@ -11,6 +11,10 @@ var dt=1./45.
 func fail(msg):
 	if stopped:return
 	stopped=true
+	print("Hindernis ",b.stop_cause," ",b.auto_stop," ",b.motor.protect," ",b.motor.lock," ",b.speed," angle ",b.car_angle," Zeit ",seconds)
+	for car in b.street_cars:print("Wagen ",car.serial," · ",car.key," pos ",car.pos," speed ",car.speed," at ",car.yaw)
+	for p in b.walkers:
+		if p.distance_to(b.car_pos)<5.:print("Mensch ",p)
 	print("FAIL ",msg," | ",s.duty," ",s.phase," ",b.pos," ",s.prompt()," ",s.guest_at," ",s.small," ",s.big," page ",g.display_mode)
 	for rect in b.obstacles+b.dynamic_boxes:
 		if b.in_box(b.pos,.34,rect):print("wall ",rect)
@@ -66,8 +70,43 @@ func drive(x,z):
 		var err=b.forward(b.car_angle).angle_to(v)
 		b.commands=Vector2(clampf(err*2.7,-1.,1.),float(b.speed<4.2))
 		tick()
-		if b.auto_stop>0.:break
+		if b.auto_stop>0. and b.stop_cause!="Notbremsung · Person":break
 	fail("driving to "+str(target))
+func give_way(start:float,end:float):
+	b.commands=Vector2.ZERO
+	b.handbrake=true
+	for i in ceili(17./dt):
+		var blocked=false
+		for other in s.traffic.cars:
+			if Rect2(start,12.7,end-start,8.5).has_point(other.pos):
+				blocked=true
+				break
+		if not blocked:break
+		tick()
+
+# Beim Linksabbiegen auf dem Ring Gegenverkehr und die Straße von rechts
+# beobachten. Wie beim Ausparken wird nur die normale Bremse betätigt.
+func yield_left(x:float,z:float):
+	if stopped:return
+	var center=Vector2(x,z)
+	for i in ceili(23./dt):
+		var blocked=false
+		for other in s.traffic.cars:
+			var delta:Vector2=other.pos-center
+			if delta.length_squared()>1350.:continue
+			if delta.dot(other.axis)>5.:continue
+			# Fahrzeuge, die von hinten in derselben Spur folgen, warten selbst.
+			var ahead:Vector2=b.forward(b.car_angle)
+			if ahead.dot(other.axis)>.733 and (other.pos-b.car_pos).dot(ahead)<-.1:continue
+			if delta.length()<maxf(10.,other.speed*3.4+4.):
+				blocked=true
+				break
+		if not blocked:break
+		b.commands=Vector2.ZERO
+		b.handbrake=true
+		tick()
+	b.handbrake=false
+
 func park():
 	if stopped:return
 	b.handbrake=true
@@ -182,26 +221,40 @@ func task_run(id:int):
 	press(KEY_C)
 	press(KEY_F)
 	press(KEY_C)
-	drive(22,18)
-	drive(26.7,17.9)
-	drive(30.7,16)
-	drive(32,12.6)
-	drive(32,-24)
-	drive(31,-29)
-	drive(27,-32)
-	drive(15,-32)
-	drive(2,-32)
+	# Mit laufendem Gegenverkehr in den Rechtsverkehr einordnen.
+	# Beim Ausparken hat der Verkehr in der durchgehenden Spur Vorrang.
+	give_way(3.2,32.5)
+	drive(16.1,18.6)
+	drive(23.,22.43)
+	drive(26.55,22.64)
+	yield_left(33.,20.88)
+	drive(28.,22.59)
+	drive(32.55,20.44)
+	drive(34.84,16.)
+	drive(34.84,-26.24)
+	yield_left(33.,-33.16)
+	drive(34.84,-27.5)
+	drive(32.44,-32.39)
+	drive(28.,-34.98)
+	drive(15.,-35.)
+	drive(2.,-35.)
 	park()
 	press(KEY_R)
 	check(s.drive_i==2,"road checkpoint")
-	drive(-24,-32)
-	drive(-30,-31)
-	drive(-32,-26)
-	drive(-32,10)
-	drive(-31,16)
-	drive(-25,20)
-	drive(-6,18.3)
-	drive(2.4,16.75)
+	drive(-26.24,-35.)
+	yield_left(-33.,-33.16)
+	drive(-27.,-35.)
+	drive(-32.45,-32.42)
+	drive(-34.84,-27.2)
+	drive(-34.84,14.18)
+	yield_left(-33.,20.88)
+	drive(-34.84,15.)
+	drive(-32.4,20.63)
+	drive(-27.,22.72)
+	drive(-5.3,22.72)
+	# Vor dem Abbiegen den Gegenverkehr passieren lassen.
+	give_way(-9.,21.)
+	drive(3.43,18.21)
 	drive(9.4,16.441)
 	park()
 	press(KEY_E)

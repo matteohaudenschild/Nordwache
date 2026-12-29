@@ -1,8 +1,11 @@
 extends Node3D
 # Der C++-Bauer schreibt nach Materialien sortierte Dreiecke und Grundrisse.
 var meshes := {}
+var kiez=preload("res://code/Kiez.gd").new()
+var flotte=preload("res://code/Fuhrpark.gd").new()
 var materials := {}
 var lichtplan:ImageTexture
+var patina:ImageTexture
 var wetter=preload("res://code/Wetter.gd").new()
 var obstacles: Array[Rect2] = []
 var heights:=PackedFloat32Array()
@@ -31,6 +34,7 @@ func material_scan(label:String) -> Material:
 	var m=ShaderMaterial.new()
 	m.shader=preload("res://code/Oberflaeche.gdshader")
 	m.set_shader_parameter("licht",lichtplan)
+	m.set_shader_parameter("patina",patina)
 	m.set_shader_parameter("strasse",1. if label=="asphalt" else 0.)
 	m.set_shader_parameter("nass",{"asphalt":1.,"pflaster":.71,"mosaik":.676,"plattenweg":.737,"platte":.44,"beton":.41}.get(label,0.))
 	m.set_shader_parameter("lokal",label in ["leder","stoff","rinde"])
@@ -61,6 +65,19 @@ var elements=[]
 var silhouettes=[]
 var copies_by_name:Dictionary={}
 var close_cars=[]
+var city_lod=[]
+var mirror_blocks=[]
+var shadow_groups=[]
+func shadow_shape(parent,key:String,distance:float=74.):
+	var caster=put(key,Vector3.ZERO,0.,parent)
+	caster.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	caster.visibility_range_end=distance
+	shadow_groups.append(caster)
+	return caster
+
+func cabin_shadows(node):
+	if node is GeometryInstance3D:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for sub in node.get_children():cabin_shadows(sub)
 func batch(key:String,transforms:Array,lo:float,hi:float,shadows:=true):
 	var group=MultiMeshInstance3D.new()
 	group.multimesh=MultiMesh.new()
@@ -82,7 +99,7 @@ func scatter(f:FileAccess):
 		var key=read_name(f)
 		var data={}
 		var tree=key in ["baum","linde"]
-		var tile_side=45. if tree else 73.
+		var tile_side=45. if tree else (14. if key in kiez.LIMITS else 73.)
 		var copies=[]
 		for j in f.get_32():
 			var p=Vector3(f.get_float(),f.get_float(),f.get_float())
@@ -93,7 +110,7 @@ func scatter(f:FileAccess):
 			if not tile in data:data[tile]=[]
 			data[tile].append(tf)
 			copies.append(tf)
-			elements.append([key,tf,tf*meshes[key].get_aabb()])
+			if not key.begins_with("parkauto"):elements.append([key,tf,tf*meshes[key].get_aabb()])
 		copies_by_name[key]=copies
 		for tile in data:
 			var rows=data[tile]
@@ -101,22 +118,24 @@ func scatter(f:FileAccess):
 				for tf in rows:
 					var light=put(key)
 					light.transform=tf
-					light.layers=17
+					light.layers=1
 					light.visibility_range_begin=24.
 					light.visibility_range_end=121.
 					light.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					var near=put("parknah"+key.right(1))
 					near.transform=tf
-					near.layers=17
+					near.layers=1
 					near.visibility_range_end=24.
-					close_cars.append([near,light])
+					close_cars.append([near,light,key.right(1)])
+					car_image(near,key.right(1))
+			elif key in kiez.LIMITS:
+				kiez.scatter(self,key,rows)
 			elif tree:
-				batch(key,rows,0.,39.)
-				batch(key+"_fern",rows,39.,72.,false)
+				kiez.avenue(self,rows,key)
+				batch(key+"_fern",rows,0.,58.,false)
 				groups.back().layers=2
-				batch(key+"_weit",rows,72.,149.,false)
-				var trees=groups.back()
-				trees.layers=2
+				groups.back().cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				shadow_groups.append(groups.back())
 				batch(key+"_weit",rows,0.,81.,false)
 				groups.back().layers=4
 			else:
@@ -128,15 +147,18 @@ func scatter(f:FileAccess):
 func read_name(f:FileAccess) -> String:
 	return f.get_buffer(f.get_32()).get_string_from_utf8()
 
-func build():
+func build()->bool:
 	var data=FileAccess.get_file_as_bytes("res://art/licht.nord")
+	var abrasion=FileAccess.get_file_as_bytes("res://art/abrieb.nord")
+	if data.size()!=2048*2048*4 or abrasion.size()!=1024*1024*4:return false
 	var plan=Image.create_from_data(2048,2048,false,Image.FORMAT_RGBA8,data)
 	plan.generate_mipmaps()
 	lichtplan=ImageTexture.create_from_image(plan)
+	var pores=Image.create_from_data(1024,1024,false,Image.FORMAT_RGBA8,abrasion)
+	pores.generate_mipmaps()
+	patina=ImageTexture.create_from_image(pores)
 	var f := FileAccess.open("res://art/stadt.nord", FileAccess.READ)
-	assert(f != null)
-	var version := f.get_32()
-	assert(version == 0x4e573033)
+	if not f or f.get_32()!=0x4e573033:return false
 	for i in f.get_32():
 		var p := Vector2(f.get_float(),f.get_float())
 		var size := Vector2(f.get_float(),f.get_float())
@@ -156,6 +178,7 @@ func build():
 			var label := read_name(f)
 			var n := f.get_32()
 			var c := f.get_32()
+			if n<=0 or c<=0 or n*48+c*4>f.get_length()-f.get_position():return false
 			var a := []
 			a.resize(Mesh.ARRAY_MAX)
 			a[Mesh.ARRAY_VERTEX] = f.get_buffer(n*12).to_vector3_array()
@@ -168,6 +191,7 @@ func build():
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 			mesh.surface_set_material(j,make_mat(label))
 		meshes[key]=mesh
+	if not flotte.load_cars(self) or not kiez.setup(self):return false
 	scatter(f)
 	f.close()
 	for key in meshes:
@@ -193,6 +217,7 @@ func build():
 	lamp(Vector3(6.39,3.59,2.53),Color("fbdbb5"),7.,1.87)
 	small_gate=put("fuss",Vector3(5.5,0,11.816))
 	big_gate=put("zufahrt",Vector3(17.743,0,11.795))
+	map_details()
 	var we := WorldEnvironment.new()
 	we.environment=environment
 	environment.background_mode=Environment.BG_SKY
@@ -225,13 +250,14 @@ func build():
 	add_child(fluid)
 	fluid.add_child(reflection)
 	reflection.current=true
-	reflection.cull_mask=5
+	reflection.cull_mask=36
 	reflection.near=.145
 	reflection.far=96.
 	materials.wasser.set_shader_parameter("bild",fluid.get_texture())
 	add_child(wetter)
 	wetter.build(self)
 	set_time(0.0)
+	return true
 
 func reflect_water(cam:Camera3D,dt:float):
 	var eye=cam.global_position
@@ -253,8 +279,58 @@ func reflect_water(cam:Camera3D,dt:float):
 	reflection.fov=cam.fov
 	fluid.render_target_update_mode=SubViewport.UPDATE_ONCE
 
+func car_image(parent,key:String):
+	parent.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow_shape(parent,"parkauto"+("0" if key=="dienst" else key),36.)
+	var clone=put("parkauto"+("0" if key=="dienst" else key),Vector3.ZERO,0.,parent)
+	parent.set_meta("spiegelbild",clone)
+	clone.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	clone.layers=32
+	clone.visibility_range_end=73.
+
+func map_details():
+	for key in world_nodes:
+		var shape=world_nodes[key]
+		var distant="weit_"+key
+		if distant in meshes:
+			var aabb=shape.get_aabb()
+			var radius=Vector2(aabb.size.x,aabb.size.z).length()*.5
+			var far=put(distant)
+			far.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			city_lod.append([shape,far,radius])
+			shape.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			shadow_shape(self,distant,87.+radius)
+			var image=put(distant)
+			image.layers=32
+			image.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			image.visibility_range_end=88.+radius
+			mirror_blocks.append(image)
+		elif "spiegel_"+key in meshes:
+			var image=put("spiegel_"+key)
+			image.layers=64 if key in ["strasse","hof","gruen"] else 32
+			image.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mirror_blocks.append(image)
+	for gate in [small_gate,big_gate]:
+		var image=put("spiegel_"+String(gate.name),Vector3.ZERO,0.,gate)
+		image.layers=32
+		image.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		image.visibility_range_end=65.
+	set_buildings(detail_level)
+
+func set_buildings(level:int):
+	for pair in city_lod:
+		var limit:float=[32.,55.,91.][level]+pair[2]
+		pair[0].visibility_range_end=limit
+		pair[1].visibility_range_begin=limit
+		pair[1].visibility_range_end=[145.,192.,220.][level]+pair[2]
+		pair[0].visibility_range_end_margin=0.
+		pair[1].visibility_range_begin_margin=0.
+
 func set_detail(level:int):
+	for shadow in shadow_groups:shadow.visible=level>0
 	detail_level=level
+	kiez.detail(level)
+	set_buildings(level)
 	get_viewport().use_occlusion_culling=true
 	fluid.size=Vector2i(832,468) if level==2 else Vector2i(488,275)
 	for models in close_cars:
@@ -280,6 +356,51 @@ func put(key:String,pos:=Vector3.ZERO,angle:=0.0,parent:Node3D=null) -> MeshInst
 func make_mat(label:String) -> Material:
 	if label in materials: return materials[label]
 	if label in PHOTOS:return material_scan(label)
+	if label.begins_with("spiegel"):
+		var mat=ShaderMaterial.new()
+		mat.shader=preload("res://code/Spiegel.gdshader")
+		materials[label]=mat
+		return mat
+	if label=="tropfen":
+		var water=ShaderMaterial.new()
+		water.shader=preload("res://code/Regenglas.gdshader")
+		water.render_priority=4
+		materials[label]=water
+		return water
+	if label=="ampel":
+		var signal_mat=ShaderMaterial.new()
+		signal_mat.shader=preload("res://code/Ampel.gdshader")
+		materials[label]=signal_mat
+		return signal_mat
+	if label=="fahrbahnfarbe":
+		var line=ShaderMaterial.new()
+		line.shader=preload("res://code/Markierung.gdshader")
+		line.set_shader_parameter("patina",patina)
+		line.set_shader_parameter("licht",lichtplan)
+		materials[label]=line
+		return line
+	if label=="fernfarbe":
+		var city=ShaderMaterial.new()
+		city.shader=preload("res://code/Fernsicht.gdshader")
+		materials[label]=city
+		return city
+	if label in ["velours","zierleiste","uniformstoff"]:
+		var panel=ShaderMaterial.new()
+		panel.shader=preload("res://code/Kabine.gdshader")
+		panel.set_shader_parameter("koernung",load("res://pbr/cotton_jersey_nor_gl.jpg") if label=="uniformstoff" else load("res://pbr/leather_white_nor_gl.jpg"))
+		panel.set_shader_parameter("metall",label=="zierleiste")
+		panel.set_shader_parameter("stoff",label=="uniformstoff")
+		panel.set_shader_parameter("gewebe",preload("res://pbr/cotton_jersey_Diffuse.jpg"))
+		panel.set_shader_parameter("plan",lichtplan)
+		materials[label]=panel
+		return panel
+	if label in ["instrumente","bordfunk"]:
+		var monitor=ShaderMaterial.new()
+		monitor.shader=preload("res://code/Tacho.gdshader")
+		monitor.set_shader_parameter("bild",load("res://art/"+label+".png"))
+		monitor.set_shader_parameter("bord",label=="bordfunk")
+		materials[label]=monitor
+		return monitor
 	if label=="bruenierung":
 		var metall=ShaderMaterial.new()
 		metall.shader=preload("res://code/Metall.gdshader")
@@ -329,10 +450,7 @@ func make_mat(label:String) -> Material:
 	mat.vertex_color_use_as_albedo=true
 	mat.vertex_color_is_srgb=true
 	mat.roughness=.84
-	if label.begins_with("spiegel"):
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.texture_repeat=false
-	elif label=="stahl":
+	if label=="stahl":
 		mat.metallic=.4
 		mat.roughness=.42
 	elif label=="scheibe":
@@ -360,17 +478,20 @@ func make_mat(label:String) -> Material:
 
 func set_time(t:float):
 	night=t
-	var towards:=Vector3(-.905,1.09,.46).lerp(Vector3(.76,.193,.59),t).normalized()
+	var towards:=Vector3(-.905,.803,.548).lerp(Vector3(.76,.193,.59),t).normalized()
 	sun.look_at_from_position(towards*40.0,Vector3.ZERO)
-	sun.light_color=Color("fff1d9").lerp(Color("ffd3b3"),t)
-	sun.light_energy=lerpf(.795,.361,t)
-	environment.ambient_light_color=Color("bdcfe3").lerp(Color("98afe9"),t)
-	environment.ambient_light_energy=lerpf(.436,.328,t)
+	for p in ["velours","zierleiste","uniformstoff"]:materials[p].set_shader_parameter("sonnenseite",towards)
+	materials.fernfarbe.set_shader_parameter("sonnenseite",towards)
+	materials.fernfarbe.set_shader_parameter("spaet",t)
+	sun.light_color=Color("ffebce").lerp(Color("ffd3b3"),t)
+	sun.light_energy=lerpf(.859,.418,t)
+	environment.ambient_light_color=Color("b8cce4").lerp(Color("99afdd"),t)
+	environment.ambient_light_energy=lerpf(.412,.31,t)
 	environment.fog_light_color=Color("a7bbce").lerp(Color("867687"),t)
 	sky_mat.set_shader_parameter("sonnenseite",towards)
 	sky_mat.set_shader_parameter("spaet",t)
 	if "wasser" in materials:materials["wasser"].set_shader_parameter("sonnenseite",towards)
-	for key in ["fenster","stern","autoglas","lack","glasbuero","altglas","wasser","laub"]:
+	for key in ["tropfen","fahrbahnfarbe","velours","zierleiste","uniformstoff","instrumente","bordfunk","fenster","stern","autoglas","lack","glasbuero","altglas","wasser","laub"]:
 		if key in materials: materials[key].set_shader_parameter("spaet",t)
 	for key in PHOTOS:
 		if key in materials:materials[key].set_shader_parameter("spaet",t)

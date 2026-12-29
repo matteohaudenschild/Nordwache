@@ -89,7 +89,7 @@ func create(world,no:int):
 	actor.skin=create_skin_from_rest_transforms()
 	actor.skeleton=NodePath("..")
 	add_child(actor)
-	actor.layers=2
+	actor.layers=2|128
 	actor.custom_aabb=AABB(Vector3(-.72,-.1,-.66),Vector3(1.44,2.1,1.4))
 	if id<4:
 		badge=BoneAttachment3D.new()

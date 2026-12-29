@@ -14,7 +14,7 @@ BEGIN
  BEGIN
   BLOCK "040704B0"
   BEGIN
-   VALUE "FileDescription", "Nordwache - Objektschutz-Simulator\0"
+   VALUE "FileDescription", "Sicherheit Nord Simulator\0"
    VALUE "FileVersion", "@stand@\0"
    VALUE "ProductName", "Nordwache\0"
    VALUE "ProductVersion", "@stand@\0"

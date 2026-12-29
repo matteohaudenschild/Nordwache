@@ -1,0 +1,10 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Sicherheit Nord Simulator - Revier 21",
+    "Plugins": [
+        {"Name": "PythonScriptPlugin", "Enabled": true},
+        {"Name": "EditorScriptingUtilities", "Enabled": true}
+    ]
+}

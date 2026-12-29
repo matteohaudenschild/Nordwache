@@ -2,14 +2,7 @@
 #include "Geometrie.hpp"
 void bench(V p,V h){
  V v=Y.cross(h);
- for(int i=-2;i<=2;i++)cuboid(p+v*(.105*i),h*2.15,Y*.052,v*.094,0xb27b51);
- for(int i=0;i<3;i++)cuboid(p-v*.24+Y*(.174+i*.125),h*2.15,Y*.102,v*.054,0xab7249);
- for(float s:{-.83f,.83f}){
-  V m=p+h*s;
-  rod(m+v*.17,m+v*.17-Y*.46,.075,.075,iron);
-  rod(m-v*.21+Y*.5,m-v*.21-Y*.46,.075,.075,iron);
-  rod(m-v*.27-Y*.055,m+v*.26-Y*.055,.09,.08,iron);
- }
+ place("bankholz",{p.x,.019,p.z},atan2(v.x,v.z));
  spot(p.x,p.z,abs(h.x)*1.6f+1.5,abs(h.z)*1.6f+1.5);
  block(p.x,p.z,abs(h.x)*1.52f+.59,abs(h.z)*1.52f+.59,.792f);
 }

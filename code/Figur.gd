@@ -157,6 +157,8 @@ func build(k,id:int,p:Vector2,a:=0.):
 	for s in [-1,1]:
 		arms.append(k.put("arm"+str(id),Vector3(s*.23,1.389,0),0.,self))
 		legs.append(k.put("bein"+str(id),Vector3(s*.094,.887,0),0.,self))
+	# Fußgänger sind auch in den Spiegeln und der Rückfahrkamera sichtbar.
+	for part in [torso,shadow]+arms+legs:part.layers|=128
 	if id%2==1:scale=Vector3(.874,.944,.941)
 	elif id==2:scale=Vector3(1.03,1.007,1.021)
 	breath=id*1.72

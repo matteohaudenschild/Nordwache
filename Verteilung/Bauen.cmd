@@ -16,7 +16,7 @@ if not defined version (
   exit /b 1
 )
 set "ziel=..\.build\werkzeug"
-> "%ziel%\Version.cs" echo using System.Reflection;[assembly: AssemblyVersion("%version%.0")][assembly: AssemblyFileVersion("%version%.0")][assembly: AssemblyProduct("Nordwache")][assembly: AssemblyTitle("Nordwache - Teilen und Updates")]
+> "%ziel%\Version.cs" echo using System.Reflection;[assembly: AssemblyVersion("%version%.0")][assembly: AssemblyFileVersion("%version%.0")][assembly: AssemblyProduct("Nordwache")][assembly: AssemblyTitle("Sicherheit Nord Simulator - Teilen und Updates")]
 set "basis=/nologo /platform:x64 /optimize+ /codepage:65001 /r:System.Security.dll /r:System.IO.Compression.dll /r:System.Web.Extensions.dll /resource:PublicKey.txt,Vertrauen /resource:Repository.txt,Repository /win32icon:..\cpp\Nordwache.ico"
 "%cs%" %basis% /target:winexe /r:System.Drawing.dll /r:System.Windows.Forms.dll /resource:..\docs\Vorschau.png,Titel /win32manifest:Anwendung.manifest /out:"%ziel%\Nordwache-Update.exe" "%ziel%\Version.cs" Vertrauen.cs Paket.cs GitHub.cs Fenster.cs
 if errorlevel 1 exit /b 1

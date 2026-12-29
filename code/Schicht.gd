@@ -80,12 +80,18 @@ func reachable_pin(p:Vector2)->Vector2:
 			var option=p+Vector2.RIGHT.rotated(j*TAU/24.)*k
 			if b.space(option,.345):return option
 	return HIDE
+var crossings=[]
+var reserved=[]
+var crossing_wait=[]
+var crossing_start:=0
+var walking_lag=[]
+var pedestrian_tick:=0
 func routes():
 	paths=[
-		[Vector2(42.35,14.4),Vector2(42.35,-26.4)],
+		[Vector2(42.64,14.4),Vector2(42.64,-26.4)],
 		[Vector2(-42.12,-26.32),Vector2(-42.12,14.26)],
 		[Vector2(-25.5,30.23),Vector2(24.81,30.23)],
-		[Vector2(-19.07,13.97),Vector2(-6.0,13.97)],
+		[Vector2(-19.07,13.674),Vector2(-6.0,13.674)],
 		[Vector2(25.35,-42.14),Vector2(-25.,-42.14)],
 		[Vector2(-4.42,14.13),Vector2(2.42,14.13)],
 		[Vector2(-105,-157.),Vector2(-9,-157.)],
@@ -109,7 +115,22 @@ func routes():
 			var d=j%2==0
 			paths.append([Vector2(x0,z0 if d else z1),Vector2(x1,z0 if d else z1)])
 			paths.append([Vector2(x1 if d else x0,z0),Vector2(x1 if d else x0,z1)])
+	crossing_start=paths.size()
+	for line in [
+		[Vector2(-22.1,13.51),Vector2(-22.1,28.49)],
+		[Vector2(22.64,-40.53),Vector2(22.64,-25.55)],
+		[Vector2(-40.55,-23.48),Vector2(-25.73,-23.48)],
+		[Vector2(26.,11.44),Vector2(40.76,11.44)]]:
+		paths.append(line)
+	traffic.add_crossings(paths.slice(crossing_start))
+	crossing_wait.resize(paths.size())
+	walking_lag.resize(paths.size())
 func restore_people():
+	crossing_wait.fill(0.)
+	walking_lag.fill(0.)
+	crossings.clear()
+	reserved.clear()
+	pedestrian_tick=0
 	refugees=false
 	traffic.reset()
 	pin=HIDE
@@ -120,6 +141,9 @@ func restore_people():
 		var line=paths[i]
 		p.path_t=fposmod(i*.247+.352,.981)
 		p.backtrack=i%3==0
+		if i>=crossing_start:
+			p.path_t=1. if p.backtrack else 0.
+			crossing_wait[i]=2.2+2.49*(i-crossing_start)
 		p.set_flat(line[0].lerp(line[1],p.path_t))
 		p.visible=p.flat().distance_to(b.where())<58.
 		p.lod(b.where())
@@ -186,7 +210,7 @@ func setup(world,player):
 		fig.visible=false
 		visitors.append(fig)
 	add_child(traffic)
-	traffic.setup(k,b)
+	traffic.setup(k,b,self)
 	routes()
 	population=[colleague]+visitors
 	for i in paths.size():
@@ -202,7 +226,7 @@ func setup(world,player):
 	warning.visible=false
 	shards=k.put("schaden",b.xyz(HIDE))
 	barrier=k.put("warnung",b.xyz(HIDE))
-	van=k.put("dienst",b.xyz(HIDE))
+	van=traffic.create_delivery()
 	van.visible=false
 	for x in [3.954,7.046,14.27,21.22]:
 		var states: Array=[]
@@ -407,9 +431,9 @@ func destination() -> Vector2:
 func objective() -> String:
 	if free_mode:
 		if pin!=HIDE:return "Ziel · "+pin_name+"   /   "+str(roundi(b.where().distance_to(pin)))+" m"
-		if b.driving:return "Stadtfahrt · Mit M ein Ziel wählen."
+		if b.driving:return "Mit M ein Ziel wählen. Mit F2 die Anzeigen ausblenden."
 		if b.armed:return "1 Pistole   ·   2 Schlagstock   ·   3 Funk"
-		return "Freies Spiel · Setze mit M ein Ziel."
+		return "Mit E ein Auto anhalten oder einsteigen. Mit M ein Ziel wählen."
 	if show_gate_first():
 		return ("Öffne das Personentor mit E und geh hindurch." if not small_open else "Geh durch das Personentor zum Ziel.")
 	if b.driving and duty!=6:
@@ -489,15 +513,15 @@ func prompt() -> Array:
 	if gate_dist<2.61 or b.pos.distance_to(TRUCK_GATE)<2.51:
 		if duty==5 and phase=="check":return ["cargo","E","Lieferung prüfen"]
 		return ["big","E","Zufahrt "+("schließen" if big_open else "öffnen")]
-	if b.touches_car(b.pos,1.42) and valid_access(b.car_pos):
-		return ["car","E","In den Dienstwagen steigen"]
+	var nearby=traffic.nearby_car()
+	if nearby:return ["car","E",traffic.message(nearby)]
 	if duty==0:return ["radio","R","Dienstbeginn melden"]
 	return []
 
 func interact():
 	var current=prompt()
 	if b.driving:
-		var why:String=b.leave()
+		var why:String=b.leave(true)
 		if why!="":
 			hint(why)
 		else:
@@ -535,9 +559,23 @@ func interact():
 				camera_i=0
 				panel.emit("cctv")
 		"car":
-			b.enter()
+			var next=traffic.nearby_car()
+			if not next:return
+			if not traffic.switch_to(next):
+				hint("Fahrzeug hält an. Geh zur Tür und drücke erneut E.")
+				return
+			if not free_mode and b.car_key!="dienst":
+				free_mode=true
+				b.free_mode=true
+				duty=8
+				phase="frei"
+				guest_at=HIDE
+				clear_scan()
+				sync_models()
+				record("Auf ein Privatfahrzeug gewechselt. Dienststand bleibt erhalten.")
+			b.enter(true)
 			tone.emit("tuer")
-			hint("WASD fahren    ·    Leertaste bremsen    ·    C Kamera")
+			hint("W gibt Gas, S bremst. Halte S gedrückt, um rückwärts zu fahren. C wechselt die Kamera.")
 			checkpoint.emit()
 		"safe":
 			phase="safety"
@@ -737,7 +775,7 @@ func clear_scan():
 
 func scan_tick(dt:float):
 	if not scanning:return
-	if (not auto_hold and not Input.is_key_pressed(KEY_E)) or scan_i<0 or b.pos.distance_to(PATROL[scan_i])>2.17 or b.driving:
+	if (not auto_hold and not b.pad.scan and not Input.is_key_pressed(KEY_E)) or scan_i<0 or b.pos.distance_to(PATROL[scan_i])>2.17 or b.driving:
 		clear_scan()
 		return
 	hold+=dt/1.26
@@ -779,17 +817,20 @@ func sync_models():
 	shards.position=b.xyz(GLASS[defect])
 	barrier.visible=shards.visible and (cleared or phase=="safety")
 	barrier.position=b.xyz(GLASS[defect]+Vector2(.44,.364))
-	van.visible=active and duty==5 and van_z<33.7
-	van.position=Vector3(17.743,0.,van_z)
+	traffic.delivery_update(active and duty==5 and van_z<33.7,van_z)
 	b.dynamic_boxes.clear()
 	if not colleague.dead:b.dynamic_boxes.append(Rect2(b.PHILIPP-Vector2(.23,.18),Vector2(.46,.36)))
 	b.dynamic_boxes.append(Rect2(k.small_gate.position.x-1.465,11.72,2.93,.19))
 	b.dynamic_boxes.append(Rect2(k.big_gate.position.x-3.366,11.691,6.732,.212))
-	if free_mode and not b.driving:
+	b.walkers.clear()
+	if free_mode or b.driving:
 		for p in population:
-			if p.visible and not p.dead and p!=colleague and p.flat().distance_squared_to(b.pos)<4.:
-				b.dynamic_boxes.append(Rect2(p.flat()-Vector2(.16,.155),Vector2(.32,.31)))
-	if van.visible:b.dynamic_boxes.append(Rect2(16.65,van_z-2.27,2.185,4.52))
+			if p.visible and not p.dead and p!=colleague:
+				var pos:Vector2=p.flat()
+				if b.driving:
+					if pos.distance_squared_to(b.car_pos)<2116.:b.walkers.append(pos)
+				elif pos.distance_squared_to(b.pos)<4.:
+					b.dynamic_boxes.append(Rect2(pos-Vector2(.16,.155),Vector2(.32,.31)))
 	if package.visible:b.dynamic_boxes.append(Rect2(EVENTS[hazard_id]-.265*Vector2.ONE,.53*Vector2.ONE))
 
 func tick_visit(dt:float):
@@ -851,7 +892,7 @@ func tick_cargo(dt:float):
 			phase="check"
 			tone.emit("klick")
 		"enter","back":
-			if big<.996:return
+			if big<.996 or traffic.delivery.yielding>0.:return
 			var target:float=3.62 if phase=="enter" else 27.83
 			var tmp:float=move_toward(van_z,target,dt*(2.834 if phase=="enter" else 3.64))
 			if not truck_space(tmp):
@@ -928,7 +969,7 @@ func tick(dt:float):
 	if in_booth():colleague.face(b.pos,dt)
 	if b.collided:
 		tone.emit("stopp")
-		if not free_mode and duty==6:mistake("Notstopp am Hindernis",2)
+		if not free_mode and duty==6:mistake(b.stop_cause,2)
 	if duty==6 and absf(b.speed)*3.6>21.5 and speed_warn<=0.:
 		speed_timer+=dt
 		if speed_timer>2.6:
@@ -946,15 +987,39 @@ const FIELDS=["day","free_mode","duty","phase","score","book","issues","time","m
 const DRIVER=["pos","car_pos","yaw","pitch","car_angle","driving","cockpit","lights","torch_on","odometer","step_count","walk_phase"]
 const HAZARD=["defect","cleared"]
 func snapshot() -> Dictionary:
-	var data={"version":2}
+	var data={"version":2,"dents":traffic.active.finish.dents.duplicate(),"wheels":b.motor.spin.duplicate()}
 	for key in FIELDS+HAZARD:data[key]=get(key)
 	for key in DRIVER:data[key]=b.get(key)
 	return data
 
-func resume(data:Dictionary) -> bool:
+# Auch ältere Dienststände verwenden das Format 2. Zusätzliche Details am
+# Dienstwagen sind optional. Ungültige Daten gelangen nie in die laufende Welt.
+func valid_snapshot(data:Variant)->bool:
+	if not data is Dictionary or data.get("version")!=2:return false
 	for key in FIELDS+DRIVER+HAZARD:
 		if not data.has(key):return false
-	if data.version!=2 or data.duty<0 or data.duty>8:return false
+		var field=data[key]
+		var expected=typeof(b.get(key) if key in DRIVER else get(key))
+		if typeof(field)!=expected and not (expected==TYPE_FLOAT and field is int):return false
+		if field is Vector2 and not field.is_finite():return false
+		if field is float and not is_finite(field):return false
+	if data.duty<0 or data.duty>8 or data.day not in [0,1] or data.drive_i not in [0,1,2,3]:return false
+	if data.defect not in [0,1,2] or data.hazard_id not in [0,1,2] or data.walk_i<0 or data.walk_i>4:return false
+	if data.scans.size()!=4 or data.guest_index<0 or data.guest_index>3 or data.visits.size()!=3:return false
+	if not b.CITY.has_point(data.pos) or not b.CITY.has_point(data.car_pos):return false
+	if data.book.size()>80:return false
+	for line in data.book:
+		if not line is Array or line.size()!=3:return false
+		for token in line:
+			if not token is String:return false
+	for entry in data.visits:
+		if not entry is Dictionary or entry.get("typ") not in [1,2,3] or not entry.get("valid") is bool:return false
+		for label in ["name","job","code","reg","start","pass"]:
+			if not entry.get(label) is String:return false
+	return true
+
+func resume(data:Dictionary) -> bool:
+	if not valid_snapshot(data):return false
 	active=true
 	b.reset()
 	restore_people()
@@ -962,6 +1027,17 @@ func resume(data:Dictionary) -> bool:
 	for visitor in visitors:visitor.set_flat(HIDE)
 	for key in DRIVER:b.set(key,data[key])
 	b.free_mode=free_mode
+	var dents=data.get("dents",[])
+	if dents is Array:
+		for point in dents.slice(0,2):
+			if not point is Vector4 or not point.is_finite():continue
+			var kick=Vector2(point.z,point.w)
+			if absf(point.x)>2. or absf(point.y)>3. or kick.length()>.177:continue
+			traffic.active.finish.impact(Vector2(point.x,point.y),kick.normalized(),2.25+kick.length()/.017)
+	var wheels=data.get("wheels")
+	if wheels is PackedFloat32Array and wheels.size()==4:
+		for i in 4:
+			if is_finite(wheels[i]):b.motor.spin[i]=wrapf(wheels[i],-PI,PI)
 	if not b.driving:b.altitude=b.support(b.pos,.282)
 	k.set_time(float(day))
 	clear_scan()
@@ -976,30 +1052,68 @@ func resume(data:Dictionary) -> bool:
 	sync_models()
 	return true
 
-func sidewalk(dt:float):
+func passage_blocked(p:Vector2,goal:Vector2)->bool:
+	var span:Vector2=goal-p
+	var normal=span.normalized().orthogonal()
+	if b.touches_car(Geometry2D.get_closest_point_to_segment(b.car_pos,p,goal),.46):return true
+	if b.driving:
+		var approaching:Vector2=b.forward(b.car_angle)*b.speed
+		var gap:float=(p-b.car_pos).dot(normal)
+		if gap*approaching.dot(normal)>0. and absf(gap)<5.4+absf(b.speed)*1.71:return true
+	for car in traffic.cars:
+		if car==traffic.active or car.pos.distance_squared_to(p)>610.:continue
+		var gap:float=(p-car.pos).dot(normal)
+		if absf(gap)<3.05 and car.distance(Geometry2D.get_closest_point_to_segment(car.pos,p,goal))<.42:return true
+		if gap*car.axis.dot(normal)>0. and absf(gap)<3.9+car.speed*1.52:return true
+	return false
+
+func sidewalk(frame:float):
 	var eye=b.where()
+	crossings.clear()
+	reserved.clear()
+	pedestrian_tick+=1
 	for i in others.size():
-		var path=paths[i]
 		var person=others[i]
+		var crossing=i>=crossing_start
+		if not crossing and not person.visible and (pedestrian_tick+i)%6!=0:
+			walking_lag[i]+=frame
+			continue
+		var dt:float=frame+walking_lag[i]
+		walking_lag[i]=.0
+		var path=paths[i]
 		var origin=person.flat()
 		var d2=eye.distance_squared_to(origin)
 		person.visible=d2<4356.
-		if person.dead or person.stagger>0.:continue
+		if person.dead:continue
+		if crossing:
+			if crossing_wait[i]>0.:
+				crossing_wait[i]-=dt
+				if crossing_wait[i]<=0. and passage_blocked(origin,path[0] if person.backtrack else path[1]):
+					crossing_wait[i]=.51
+				if person.visible:
+					person.face(path[0] if person.backtrack else path[1],dt)
+					person.update(dt)
+				continue
+			crossings.append(origin)
+			reserved.append(i-crossing_start)
+		if person.stagger>0.:continue
 		var fast=person.panic>0.
 		var step=(3.96 if fast else 1.046+.079*(i%5))*dt
 		var l=path[0].distance_to(path[1])
-		if fast:
-			person.backtrack=(origin-eye).dot(path[1]-path[0])<0.
+		if fast:person.backtrack=(origin-eye).dot(path[1]-path[0])<0.
 		var t=person.path_t+(-step if person.backtrack else step)/l
 		if t<0. or t>1.:
 			person.backtrack=not person.backtrack
 			t=clampf(t,0.,1.)
+			if crossing:crossing_wait[i]=6.9+float(i%3)*1.86
 		var point:Vector2=path[0].lerp(path[1],t)
 		if d2<.656 and eye.distance_squared_to(point)<d2 and not b.driving:
 			person.face(eye,dt)
 			person.update(dt)
 			continue
-		if b.touches_car(point,.269):person.backtrack=not person.backtrack;continue
+		if d2<15. and b.touches_car(point,.269):
+			person.backtrack=not person.backtrack
+			continue
 		person.path_t=t
 		if person.visible:
 			person.face(path[0] if person.backtrack else path[1],dt)

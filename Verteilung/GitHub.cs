@@ -42,7 +42,7 @@ namespace Nordwache
                     throw new IOException("Das Downloadziel gehört nicht zu den freigegebenen GitHub-Adressen.");
                 var req=(HttpWebRequest)WebRequest.Create(uri);
                 req.AllowAutoRedirect=false;
-                req.UserAgent="Nordwache-Windows/2.1";
+                req.UserAgent="Sicherheit-Nord-Simulator/3.0";
                 req.Accept=api?"application/vnd.github+json":"application/octet-stream";
                 req.Timeout=20000;
                 req.ReadWriteTimeout=35000;

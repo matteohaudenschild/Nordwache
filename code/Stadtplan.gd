@@ -131,7 +131,7 @@ func road_projection(p:Vector2):
 	return closest
 
 func navigation(here_now:Vector2,dest:Vector2)->PackedVector2Array:
-	if dest==s.HIDE or not b.driving or not s.free_mode:return PackedVector2Array()
+	if dest==s.HIDE or not b.driving or (not s.free_mode and s.duty!=6):return PackedVector2Array()
 	if dest_prev==dest and start_prev.distance_squared_to(here_now)<3.:return poly
 	dest_prev=dest
 	start_prev=here_now

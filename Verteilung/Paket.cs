@@ -93,7 +93,7 @@ namespace Nordwache
                 var erlaubte=new HashSet<string>(Alle.Select(n=>Vertrauen.Ordner+n),StringComparer.Ordinal);
                 if(entry==null || entry.Length>Vertrauen.MaxManifest || zip.Entries.Count!=Alle.Length ||
                     zip.Entries.Any(e=>!erlaubte.Remove(e.FullName)) || erlaubte.Count>0)
-                    throw new InvalidDataException("Wähle die unveränderte Windows-ZIP von Nordwache mit genau fünf Dateien.");
+                    throw new InvalidDataException("Wähle die unveränderte Windows-ZIP von Sicherheit Nord Simulator mit genau fünf Dateien.");
                 var data=new byte[(int)entry.Length];
                 using(var inp=entry.Open()){
                     int p=0;
@@ -140,7 +140,7 @@ namespace Nordwache
             PruefePfad(staging);
             var ist=Vertrauen.ExeVersion(Path.Combine(basis,"Nordwache.exe"));
             if(erwartet<=ist)throw new InvalidDataException("Diese Version ist bereits installiert oder älter.");
-            if(SpielLaeuft(basis))throw new IOException("Bitte schließe Nordwache vor der Installation.");
+            if(SpielLaeuft(basis))throw new IOException("Bitte schließe Sicherheit Nord Simulator vor der Installation.");
             var quelle=Path.Combine(staging,Vertrauen.Siegel);
             PruefePfad(quelle);
             var signed=Vertrauen.Lesen(File.ReadAllBytes(quelle));

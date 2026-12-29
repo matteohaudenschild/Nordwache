@@ -1,10 +1,11 @@
-NORDWACHE
-Objektschutz-Simulator   /   Windows   /   Version 2.1.0
+SICHERHEIT NORD SIMULATOR
+Objektschutz in Berlin   /   Windows x64   /   Version 3.0.0
 
 Spiel starten, teilen und aktualisieren
 
 Entpacke die ganze ZIP mit „Alle extrahieren“ in einen eigenen Ordner.
 Öffne darin Nordwache.exe. Das Spiel läuft offline unter Windows x64.
+Der Dateiname bleibt gleich, damit ältere Installationen Updates finden.
 Lass Nordwache-Update.exe, die beiden Textdateien und Nordwache.manifest
 neben der Spieldatei. Damit kannst du Updates und neue ZIPs prüfen.
 
@@ -65,12 +66,49 @@ Die Umgebung greift Eindrücke aus dem Berliner Tiergartenviertel auf.
 • Hinterm Steuer folgt die gelbe Linie den Straßen und Brücken. Liegt das
   Ziel abseits einer Straße, gehst du die letzten Meter zu Fuß. Die Zahl
   am Ziel ist die Entfernung in Luftlinie. Die Karte plant beim Fahren neu.
-• Auch wenn du das Auto stehen lässt, findest du es über „Dienstwagen“
-  auf der Karte wieder. Mit „Ziel entfernen“ löschst du die Markierung.
+• Die Karte zeigt dir den zuletzt benutzten Wagen unter seinem Fahrzeugtyp.
+  Mit „Ziel entfernen“ löschst du die Markierung.
 • In der Schicht führt die Karte zum aktuellen Auftrag. In der Nähe der
   Botschaft kannst du zwischen Stadtkarte und Objektansicht wechseln.
-• 29 zusätzliche Autos fahren im freien Spiel auf fünf Rundstrecken.
-  Die bewertete Streifenfahrt bleibt frei von diesem Verkehr.
+• Im ganzen Viertel fahren bis zu 51 Autos auf elf Rundstrecken. An sechs
+  Kreuzungen wechseln die Ampeln. Achte auf abbiegende Fahrzeuge, Menschen
+  am Zebrastreifen und die Fahrbahn vor der Einfahrt.
+
+
+Einsteigen und fahren
+
+Geh zum geparkten Wagen und drücke E in Türnähe. Sitzt eine Person am
+Steuer eines fahrenden Wagens, schau vom Gehweg aus in seine Richtung und
+drücke E, sobald „anhalten“ erscheint. Der Fahrer hält an und schaltet die
+Warnblinkanlage ein. Geh an die Tür und drücke E erneut. Der Fahrer steigt
+aus. Zäune und andere Fahrzeuge können den Blick versperren.
+
+Du kannst auch Kombi, Limousine, SUV, Kompaktwagen und Transporter fahren.
+Wenn du in der Schicht einen fremden Wagen übernimmst, wechselst du ins
+freie Spiel. Deinen letzten Dienststand erreichst du über das Hauptmenü.
+Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
+
+• Gib mit W Gas. Mit S bremst du. Hältst du S nach dem Stillstand weiter
+  gedrückt, legt das Getriebe nach einer kurzen Pause den Rückwärtsgang ein.
+  Mit W wechselst du entsprechend wieder in die Vorwärtsfahrt.
+• Im Dienstwagen kannst du mit N zwischen der Karte und dem Funkdisplay
+  wechseln. Beim Rückwärtsfahren zeigt der Bildschirm die Rückfahrkamera.
+  Die farbigen Linien zeigen, wie sich das Heck beim Lenken bewegt. Oben
+  zeigen drei Streifen Hindernisse links, mittig und rechts hinter dem Auto.
+  Je näher du einem Hindernis kommst, desto schneller piept die Einparkhilfe.
+• Die Spiegel zeigen den Verkehr hinter dir vereinfacht und mit geringerer
+  Bildrate. Bei einem Fahrzeug neben dir leuchtet die Spurwechselwarnung.
+  Die Blinker stellen sich nach dem Abbiegen zurück.
+• Gewicht, Radstand, Lenkwinkel und Motorleistung unterscheiden sich je
+  nach Fahrzeug. Bei Regen verlängert sich der Bremsweg. Scharfe Kurven
+  verringern die Haftung, die dir zum Beschleunigen und Bremsen bleibt.
+• Ein Anstoß kann Karosserie und Fahrtrichtung verändern und einen anderen
+  Wagen verschieben. Ein Streifen an einem Hindernis kostet weniger Tempo
+  als ein frontaler Aufprall. Die Karosserie zeigt bis zu zwei Dellen.
+• Bremse im Dienst rechtzeitig auf 20 km/h herunter. Für zu schnelles
+  Fahren, Zusammenstöße und rote Ampeln kannst du Punkte verlieren.
+• Zum Aussteigen musst du anhalten. Falls beide Türen blockiert sind,
+  versetze den Wagen ein kurzes Stück und versuche es erneut.
 
 
 Bedienung
@@ -94,6 +132,7 @@ Bedienung
    M                           Lageplan mit Ziel, Torstatus und Fahrzeug
    Tab                         Wachbuch und Auftrag
    F1                          Tastenübersicht
+   F2                          Spielanzeigen aus- oder einblenden
    F4                          Zwischen trockenem Wetter und Regen wechseln
    F11                         Zwischen Fenster und Vollbild wechseln
    Esc                         Dialog schließen oder Spiel pausieren
@@ -104,9 +143,18 @@ Bedienung
    C                           Zwischen Cockpit und Außenkamera wechseln
    G                           Zufahrt in der Nähe fernbedienen
    H                           Hupen
+   N                           Karte oder Funkdisplay im Dienstwagen
+   1 / 2 / 3 im Auto           Links blinken, rechts blinken, Warnblinkanlage
 
 Das Menü bedienst du mit der Maus oder mit Pfeiltasten und Eingabe.
 An den Monitoren kannst du mit 1, 2 und 3 die Ansicht wechseln.
+
+Mit einem Gamepad bewegst du dich über den linken Stick und schaust mit dem
+rechten Stick umher. Y übernimmt die Funktion von E. Drücke den linken Stick
+zum Sprinten, A zum Springen und B zum Funken. Im Wagen lenkst du mit dem
+linken Stick, RT gibt Gas und LT bremst. A zieht die Handbremse. X wechselt
+die Kamera. Mit LB und RB blinkst du, das Steuerkreuz unten aktiviert den
+Warnblinker. Die vollständige Übersicht findest du unter F1 und „Gamepad“.
 
 
 Ausrüstung und Spielfiguren
@@ -121,6 +169,8 @@ Oberflächen wie Asphalt, Metall oder Wasser reagieren auf Treffer. Spuren
 auf beweglichen Objekten können sich mit ihnen bewegen. Die Spielwelt ist
 nicht vollständig zerstörbar. Spielfiguren reagieren auf Treffer und können
 nach mehreren Treffern sterben. Ihre Lebenspunkte sind nicht sichtbar.
+Auch Insassen können durch Glasscheiben getroffen werden. Karosserie und
+Pfosten schirmen sie ab. Der Wagen bremst, wenn der Fahrer ausfällt.
 Beim Neustart des freien Spiels sind die Figuren wieder da.
 
 Verletzt du in einer bewerteten Schicht eine Person, endet die Schicht
@@ -159,7 +209,9 @@ Speichern und Hilfe
 Während der Schicht speichert das Spiel lokal bei wichtigen Aktionen, beim
 Pausieren und in kurzen Abständen. Über „Dienst fortsetzen“ steigst du
 wieder ein. Der Wagen steht beim Laden still. Bevor „Neue Schicht“ einen
-offenen Spielstand ersetzt, erscheint eine Rückfrage.
+offenen Spielstand ersetzt, erscheint eine Rückfrage. Auch die Dienststände
+aus Version 2.1.0 bleiben lesbar. Das Spiel prüft die Daten vor dem Laden.
+Bei einer beschädigten Hauptdatei versucht es, die Sicherung zu öffnen.
 
 Die Spielstände und Einstellungen liegen unter
 %APPDATA%\Godot\app_userdata\Nordwache
@@ -168,16 +220,23 @@ Bleibt ein Tor offen, tritt zur Seite und lass den Durchgang frei.
 Wenn ein Fahrmanöver blockiert wird, halte an, wechsle mit C die Ansicht
 und fahre vorsichtig zurück. In den Einstellungen kannst du auch die
 Mausgeschwindigkeit ändern, das Funkgerät ausblenden oder die Grafik anpassen.
-Die Einstellung „Ausgewogen“ ist für diesen PC vorgesehen. Bei Rucklern
-hilft „Schnell“. „Fein“ nutzt Kantenglättung und aufwendigere Spiegelungen.
+Starte mit „Ausgewogen“. Bei Rucklern probiere „Schnell“ oder ein kleineres
+Fenster. „Fein“ nutzt zusätzliche Kantenglättung und genauere Spiegelungen.
+Unter „Kamera und Leistung“ kannst du die Bildrate einblenden und begrenzen,
+VSync umschalten, das Sichtfeld und die Lenkgeschwindigkeit anpassen und
+die Kamerabewegung reduzieren. Für eine ruhige Sicht wähle „Aus“.
+Die Grafikautomatik senkt bei anhaltend niedriger Bildrate Details wie
+Schatten und Spiegel. Bei stabiler Leistung kehrt sie schrittweise bis zu
+deiner gewählten Grafikstufe zurück. Unter „Kamera und Leistung“ lässt
+sie sich abschalten. Die Bildschirmauflösung bleibt immer unverändert.
 Mit F4 oder in den Einstellungen kannst du Regen auswählen. In der schnellen
 Grafikstufe werden nasse Oberflächen vereinfacht dargestellt.
 Beim ersten Start und beim ersten Wechsel von Licht oder Wetter kann
 das Vorbereiten der Grafik einige Sekunden dauern.
 
 Das Spiel läuft offline. Godot, C++ und die Editoren brauchst du nur zum
-Bearbeiten oder erneuten Bauen. Unter Projekte\Nordwache findest du
-die Quelldateien und die Hinweise zur Bearbeitung.
+Bearbeiten oder erneuten Bauen. Quellcode, Blender-Datei und Anleitung
+findest du auf https://github.com/matteohaudenschild/Nordwache
 
 
 Zum Szenario

@@ -46,7 +46,7 @@ namespace Nordwache
             if (data.Length>MaxManifest) throw new InvalidDataException("Die Signaturdatei ist zu groß.");
             var lines=new UTF8Encoding(false,true).GetString(data).Split('\n');
             if (lines.Length!=Dateien.Length+4 || lines[lines.Length-1]!="" || lines[0]!="Nordwache-Windows-x64/1")
-                throw new InvalidDataException("Die ZIP enthält keine gültige Nordwache-Freigabe.");
+                throw new InvalidDataException("Die ZIP enthält keine gültige Freigabe für Sicherheit Nord Simulator.");
             var message=Encoding.UTF8.GetBytes(string.Join("\n",lines,0,Dateien.Length+2)+"\n");
             byte[] signature;
             try { signature=Convert.FromBase64String(lines[Dateien.Length+2]); }
@@ -72,7 +72,8 @@ namespace Nordwache
         }
         internal static Version ExeVersion(string file) {
             var info=System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
-            if(info.ProductName!="Nordwache") throw new InvalidDataException("Die Spieldateien passen nicht zu Nordwache.");
+            // Die technische Produktkennung wird auch vom signierten Updater 2.x geprüft.
+            if(info.ProductName!="Nordwache") throw new InvalidDataException("Die Spieldateien gehören nicht zu Sicherheit Nord Simulator.");
             return new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart);
         }
     }

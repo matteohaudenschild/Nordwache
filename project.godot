@@ -1,14 +1,18 @@
-; Nordwache
+; Sicherheit Nord Simulator
 config_version=5
 
 [application]
-config/name="Nordwache"
-config/description="Sicherheit Nord – Objektschutz-Simulator"
-config/version="2.1.0"
+config/name="Sicherheit Nord Simulator"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Nordwache"
+config/description="Sicherheit Nord Simulator"
+config/version="3.0.0"
 run/main_scene="res://Nordwache.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/max_fps=60
-boot_splash/show_image=false
+boot_splash/image="res://art/start.png"
+boot_splash/fullsize=false
+boot_splash/show_image=true
 boot_splash/bg_color=Color(0.023, 0.066, 0.102, 1)
 config/icon="res://art/icon.svg"
 

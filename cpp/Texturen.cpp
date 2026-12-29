@@ -76,6 +76,7 @@ struct Canvas{
   g.Restore(state);
  }
 };
+#include "Flotte.hpp"
 void signs(){
  int blue=0x005666,night=0x102837,ivory=0xf5ebca,yellow=0xf5c15f;
  {Canvas p(1024,432);p.logo(512,205,284);p.save(L"logo");}
@@ -292,10 +293,48 @@ void metall(){
  for(int i=0;i<7156;++i)g.ellipse(i%2?0x272622:0xa48d76,rf(0,256),rf(0,256),rf(.23,1.8),rf(.3,1.4),42);
  g.save(L"rost");
 }
+#include "Kronen.hpp"
+#include "Spuren.hpp"
 int main(){
  ULONG_PTR token;GdiplusStartupInput input;
  GdiplusStartup(&token,&input,nullptr);
  CLSIDFromString(L"{557cf406-1a04-11d3-9a73-0000f81ef32e}",&png);
- signs();ornaments();surface(L"stein",0);surface(L"pflaster",1);surface(L"platte",2);surface(L"asphalt",3);surface(L"rasen",4);flora();kioske();metall();
+ NasseStrasse::maps();
+ // Gleiche Wortmarke auf Ladebild und Fahrzeugen.
+ {
+  Canvas boot(768,432);
+  boot.logo(384,185,99);
+  boot.label(L"S I M U L A T O R",0x6ee5d5,384,305,217,28);
+  boot.save(L"start");
+ }
+ // Strahlen und feine Querbrüche eines begrenzten Treffers im Verbundglas.
+ {
+  Canvas q(384,384);
+  mt19937 engine(258);
+  auto pick=[&](float a,float b){return a+(b-a)*float(engine())/float(engine.max());};
+  q.ellipse(0x06212e,192,192,20,20,135);
+  q.ring(0xcee7ed,4,192,192,18,18);
+  for(int j=0;j<21;j++){
+   float t=(j+pick(-.24,.24))*tau/21;
+   float x=192,y=192;
+   int count=(int)pick(4,13);
+   for(int i=0;i<count;i++){
+    float a=t+pick(-.32,.32),r=pick(6,15);
+    float xx=x+r*cos(a),yy=y+r*sin(a);
+    float w=(i<2?4.f:1.f)+1.4f*(count-i)/count;
+    q.line(0x132432,w+1,x,y,xx,yy,109);
+    q.line(0xe4f7ff,w,x-1,y-1,xx-1,yy-1,230-10*i);
+    if(pick(0,1)<.47){
+     float f=a+pick(.62,2.1);
+     q.line(0xd0eeff,1.6f,xx,yy,xx+cos(f)*r,yy+sin(f)*r,189);
+    }
+    x=xx;y=yy;
+   }
+  }
+  q.ellipse(0x06121d,192,192,10,10,215);
+  q.save(L"glasbruch");
+ }
+ Kronen::bake();
+ fuhrpark();signs();ornaments();surface(L"stein",0);surface(L"pflaster",1);surface(L"platte",2);surface(L"asphalt",3);surface(L"rasen",4);flora();kioske();metall();
  GdiplusShutdown(token);cout<<"Texturen fertig\n";
 }

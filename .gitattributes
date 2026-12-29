@@ -12,3 +12,9 @@
 *.ico binary
 *.wav binary
 *.ttf binary
+*.blend binary
+*.glb binary
+*.py text eol=lf
+*.ps1 text eol=lf
+*.cjs text eol=lf
+*.uproject text eol=lf

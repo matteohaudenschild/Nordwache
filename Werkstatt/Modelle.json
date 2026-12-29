@@ -1,0 +1,184 @@
+[
+  {
+    "modell": "Plane Tree",
+    "lizenz": "CC0-1.0",
+    "datei": "plane-tree_2",
+    "pfad": "/models/plane-tree/v1/lod2.glb",
+    "sha256": "76001c5667fb27e2e3da3d9b512ab33a2108dd67bb98231ec69f55f069158da2"
+  },
+  {
+    "modell": "European Beech",
+    "lizenz": "CC0-1.0",
+    "datei": "european-beech_2",
+    "pfad": "/models/european-beech/v1/lod2.glb",
+    "sha256": "f52e44fc1de7bcd31c1eb6a2cdcd509e5fae18d7ab2162f89d1bdbe17eac5f00"
+  },
+  {
+    "modell": "Ginkgo Tree",
+    "lizenz": "CC0-1.0",
+    "datei": "ginkgo-tree_2",
+    "pfad": "/models/ginkgo-tree/v1/lod2.glb",
+    "sha256": "fb6e114612190062add7cb7c4fb8fd3ae6826acfc1693a7d5e520e412944a024"
+  },
+  {
+    "modell": "Park Bench",
+    "lizenz": "CC0-1.0",
+    "datei": "park-bench_1",
+    "pfad": "/models/park-bench/v1/lod1.glb",
+    "sha256": "f2003970d7ff91e969b9c56689c543a1f8a4716fb24464e96753a32fc396fb8f"
+  },
+  {
+    "modell": "Bicycle Rack",
+    "lizenz": "CC0-1.0",
+    "datei": "bike-rack_1",
+    "pfad": "/models/bike-rack/v1/lod1.glb",
+    "sha256": "65042b3e77269e69b7b439bdbf2487f5a0339a8c71915b04fa8bc4eabc43aca9"
+  },
+  {
+    "modell": "City Bicycle",
+    "lizenz": "CC0-1.0",
+    "datei": "city-bicycle_2",
+    "pfad": "/models/city-bicycle/v1/lod2.glb",
+    "sha256": "5ffad5f80ff1bb0739a9090d5ec4a59bc779cc89574c28406c2163e473e143b1"
+  },
+  {
+    "modell": "Road Bicycle",
+    "lizenz": "CC0-1.0",
+    "datei": "road-bicycle_2",
+    "pfad": "/models/road-bicycle/v1/lod2.glb",
+    "sha256": "224c9cce9a67e5bfaab1cba1d5f5d395fd8f95f1d687cae39c397069f06fbace"
+  },
+  {
+    "modell": "Electric Kick Scooter",
+    "lizenz": "CC0-1.0",
+    "datei": "electric-kick-scooter_2",
+    "pfad": "/models/electric-kick-scooter/v1/lod2.glb",
+    "sha256": "e92e75a8a7585eec9cf1d217021a7eb81fcf80facb8d2230e974ccb253c19f2a"
+  },
+  {
+    "modell": "Concrete Planter",
+    "lizenz": "CC0-1.0",
+    "datei": "concrete-planter_1",
+    "pfad": "/models/concrete-planter/v1/lod1.glb",
+    "sha256": "e6ae616123a826e2b0f271272b84f27bca8fd935fe8368edc86c9362279cf9b5"
+  },
+  {
+    "modell": "Common Juniper",
+    "lizenz": "CC0-1.0",
+    "datei": "juniper-shrub_1",
+    "pfad": "/models/juniper-shrub/v1/lod1.glb",
+    "sha256": "bdb61a885d4a711853345c9886c770d75cf81db0764ea62158bd266141c5cf17"
+  },
+  {
+    "modell": "Bilberry Bush",
+    "lizenz": "CC0-1.0",
+    "datei": "bilberry-bush_1",
+    "pfad": "/models/bilberry-bush/v1/lod1.glb",
+    "sha256": "e957f8745408d2e48ce08f2fc1924ffc1929c2352aef545acd8101b4f238c3a1"
+  },
+  {
+    "modell": "Wild Grass Clump",
+    "lizenz": "CC0-1.0",
+    "datei": "grass-clump_1",
+    "pfad": "/models/grass-clump/v1/lod1.glb",
+    "sha256": "4da6d57ecf7138e85524ba459d72ff907f227892914afe9dc828a616af92110b"
+  },
+  {
+    "modell": "Street Gully Grate",
+    "lizenz": "CC0-1.0",
+    "datei": "street-gully-grate_1",
+    "pfad": "/models/street-gully-grate/v1/lod1.glb",
+    "sha256": "ca7d7135fe6b89497718df68b31599c48a5fd19de73ea4f1b4aa3f9f514767b0"
+  },
+  {
+    "modell": "City Litter Bin",
+    "lizenz": "CC0-1.0",
+    "datei": "city-litter-bin_2",
+    "pfad": "/models/city-litter-bin/v1/lod2.glb",
+    "sha256": "cedd5d119325477a4a497ed621d44e0cb8198bdaec225988b09f8cf2e1cd41fa"
+  },
+  {
+    "modell": "Traffic Cone",
+    "lizenz": "CC0-1.0",
+    "datei": "traffic-cone_1",
+    "pfad": "/models/traffic-cone/v1/lod1.glb",
+    "sha256": "d1080ab6cf6c0bf6eca1c59480cff0849c1b0458b5dcc0454daecfcebb4c8a79"
+  },
+  {
+    "modell": "Black Steel Street Bollard",
+    "lizenz": "CC0-1.0",
+    "datei": "black-steel-street-bollard_1",
+    "pfad": "/models/black-steel-street-bollard/v1/lod1.glb",
+    "sha256": "61c172808e1ce8399fced3fc73379349655e2abc20bd2a2789751cac4bf30c31"
+  },
+  {
+    "modell": "Five-Door Hatchback",
+    "lizenz": "CC0-1.0",
+    "datei": "hatchback_0",
+    "pfad": "/models/hatchback/v1/lod0.glb",
+    "sha256": "cda4c23764d292b6feb2e33e386da1cfdff3e2dee831eebb071d7b5c9f1f4009"
+  },
+  {
+    "modell": "Five-Door Hatchback",
+    "lizenz": "CC0-1.0",
+    "datei": "hatchback_2",
+    "pfad": "/models/hatchback/v1/lod2.glb",
+    "sha256": "a313acc6600f7b0085875695ee477c39bbf8fa78c9c2d5127759a5ffc3252600"
+  },
+  {
+    "modell": "Family Estate Car",
+    "lizenz": "CC0-1.0",
+    "datei": "estate-car_0",
+    "pfad": "/models/estate-car/v1/lod0.glb",
+    "sha256": "38be587aa4fdebbabefa0cf290c2ac4bae14bbf08b65940dde8baea1b27d1f9e"
+  },
+  {
+    "modell": "Family Estate Car",
+    "lizenz": "CC0-1.0",
+    "datei": "estate-car_2",
+    "pfad": "/models/estate-car/v1/lod2.glb",
+    "sha256": "dcbad162328214b8939061e020aaf3dac35b3100724e18e360155450b84514c2"
+  },
+  {
+    "modell": "Mid-Size SUV",
+    "lizenz": "CC0-1.0",
+    "datei": "suv_0",
+    "pfad": "/models/suv/v1/lod0.glb",
+    "sha256": "f18997c19ba8220f0870456eda66c788b48db29b221113ee75fc57dc56771e41"
+  },
+  {
+    "modell": "Mid-Size SUV",
+    "lizenz": "CC0-1.0",
+    "datei": "suv_2",
+    "pfad": "/models/suv/v1/lod2.glb",
+    "sha256": "58e1dd78021bd9d10c21980ae447b686d8a79cf9b01a0735bac79a8354b395e4"
+  },
+  {
+    "modell": "High-Roof Delivery Van",
+    "lizenz": "CC0-1.0",
+    "datei": "delivery-van_0",
+    "pfad": "/models/delivery-van/v1/lod0.glb",
+    "sha256": "1d76ab54664f2762964e80972229297078a1a3756e3d202e6b7cc020af08afab"
+  },
+  {
+    "modell": "High-Roof Delivery Van",
+    "lizenz": "CC0-1.0",
+    "datei": "delivery-van_2",
+    "pfad": "/models/delivery-van/v1/lod2.glb",
+    "sha256": "4c6d165e7ed863c8aabba89af2b8e38ac4ec9f0529e4ee0c362161e6bc6c7d79"
+  },
+  {
+    "modell": "Family Sedan",
+    "lizenz": "CC0-1.0",
+    "datei": "family-sedan_1",
+    "pfad": "/models/family-sedan/v1/lod1.glb",
+    "sha256": "888340c9d14c2076639f40a339c4fe10913bd6afa5897538cdb6f6d58c314681"
+  },
+  {
+    "modell": "Family Sedan",
+    "lizenz": "CC0-1.0",
+    "datei": "family-sedan_2",
+    "pfad": "/models/family-sedan/v1/lod2.glb",
+    "sha256": "5bc150a22f9363ab1551c773282bd5da286cad2534304e2b24f12fbbca1e9d38"
+  }
+]

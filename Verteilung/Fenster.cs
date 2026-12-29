@@ -68,7 +68,7 @@ namespace Nordwache
         bool aktiv=true;
         internal Fenster(string ordner,bool teilenJetzt){
             dir=ordner;direkt=teilenJetzt;
-            Text="Nordwache  •  Teilen & Updates";
+            Text="Sicherheit Nord Simulator  •  Teilen & Updates";
             StartPosition=FormStartPosition.CenterScreen;
             FormBorderStyle=FormBorderStyle.FixedSingle;
             MaximizeBox=false;MinimizeBox=true;
@@ -113,7 +113,7 @@ namespace Nordwache
             base.OnPaint(e);
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             var top=new Rectangle(0,0,Z(W),Z(164));
-            if(titel!=null)g.DrawImage(titel,new Rectangle(Z(229),0,Z(495),Z(164)),0,222,titel.Width,636,GraphicsUnit.Pixel);
+            if(titel!=null)g.DrawImage(titel,new Rectangle(Z(229),0,Z(495),Z(164)),0,(int)(titel.Height*.287),titel.Width,(int)(titel.Width*164f/495f),GraphicsUnit.Pixel);
             using(var brush=new LinearGradientBrush(top,Grund,Color.Transparent,0f)){
                 brush.InterpolationColors=new ColorBlend(4){Colors=new[]{Grund,Grund,Color.FromArgb(101,Grund),Color.FromArgb(16,Grund)},Positions=new[]{0f,.347f,.735f,1f}};
                 g.FillRectangle(brush,top);
@@ -125,7 +125,8 @@ namespace Nordwache
                 g.DrawLines(pen,new[]{new Point(Z(39),Z(38)),new Point(Z(42),Z(41)),new Point(Z(47),Z(35))});
             }
             Textblock(g,"TEILEN & UPDATES",65,30,260,26,15,Mint,true,true);
-            Textblock(g,"NORDWACHE",30,51,360,61,43,Hell,true);
+            Textblock(g,"SICHERHEIT NORD",31,54,387,38,28,Hell,true);
+            Textblock(g,"SIMULATOR",31,87,363,33,23,Mint,true);
             Textblock(g,"Version "+aktuell.ToString(3)+"    /    Windows x64",34,118,340,35,15,Blass);
             Textblock(g,status,32,186,654,38,25,fehler?Color.FromArgb(255,195,135):Hell,true);
             Textblock(g,info,33,229,657,65,16,Blass);
@@ -194,7 +195,7 @@ namespace Nordwache
             finally{Schalten(false);}
         }
         async Task Importieren(){
-            using(var f=new OpenFileDialog{Title="Nordwache-Update auswählen",Filter="Nordwache-Paket (*.zip)|*.zip",CheckFileExists=true,Multiselect=false,RestoreDirectory=true}){
+            using(var f=new OpenFileDialog{Title="Update für Sicherheit Nord Simulator auswählen",Filter="Spielpaket (*.zip)|*.zip",CheckFileExists=true,Multiselect=false,RestoreDirectory=true}){
                 if(f.ShowDialog(this)!=DialogResult.OK)return;
                 await Aktualisieren(f.FileName,null);
             }
@@ -241,7 +242,7 @@ namespace Nordwache
                 catch(Exception e){Fehler(e);}
                 ort=null;Schalten(false);return;
             }
-            using(var f=new SaveFileDialog{Title="Spiel als ZIP weitergeben",Filter="ZIP-Archiv (*.zip)|*.zip",DefaultExt="zip",FileName="Nordwache-"+aktuell+"-Windows-x64.zip",OverwritePrompt=true,AddExtension=true,RestoreDirectory=true,InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)}){
+            using(var f=new SaveFileDialog{Title="Spiel als ZIP weitergeben",Filter="ZIP-Archiv (*.zip)|*.zip",DefaultExt="zip",FileName="Sicherheit-Nord-Simulator-"+aktuell+"-Windows-x64.zip",OverwritePrompt=true,AddExtension=true,RestoreDirectory=true,InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)}){
                 if(f.ShowDialog(this)!=DialogResult.OK){if(direkt)Close();return;}
                 Schalten(true);
                 Meldung("Spiel wird verpackt","Nur die freigegebenen Dateien kommen in die ZIP.");
@@ -283,9 +284,9 @@ namespace Nordwache
             using(var hash=System.Security.Cryptography.SHA256.Create())
                 id=Vertrauen.Hex(hash.ComputeHash(Encoding.UTF8.GetBytes(basis.ToUpperInvariant()))).Substring(0,24);
             using(var einmal=new Mutex(true,@"Local\Nordwache_Release_"+id,out zuerst)){
-                if(!zuerst){MessageBox.Show("Das Update-Programm ist für diesen Ordner bereits geöffnet.","Nordwache");return;}
+                if(!zuerst){MessageBox.Show("Das Update-Programm ist für diesen Ordner bereits geöffnet.","Sicherheit Nord Simulator");return;}
                 try{Application.Run(new Fenster(basis,args.Length==1 && args[0]=="--teilen"));}
-                catch(Exception e){MessageBox.Show("Das Programm konnte nicht starten. "+e.Message,"Nordwache",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+                catch(Exception e){MessageBox.Show("Das Programm konnte nicht starten. "+e.Message,"Sicherheit Nord Simulator",MessageBoxButtons.OK,MessageBoxIcon.Error);}
                 finally{einmal.ReleaseMutex();}
             }
         }
