@@ -7,6 +7,16 @@ var materials={}
 var hubs={}
 var individual: Array[ShaderMaterial]=[]
 var distance_paints={}
+# Mittelpunkte, Abstand, Aperturhöhe und Neigung der Projektoren
+# je Bauform. Hinten bezeichnen x/y/w/h den Ausschnitt der Streuscheibe.
+const LENS=[
+	Vector4(.440,.740,.704,.041),Vector4(.457,.723,.666,.032),
+	Vector4(.453,.682,.694,.051),Vector4(.470,.733,.837,.037),
+	Vector4(.582,.869,.745,.163)]
+const REAR=[
+	Vector4(.470,.882,.398,.142),Vector4(.504,.831,.348,.146),
+	Vector4(.504,.856,.352,.141),Vector4(.470,.944,.394,.179),
+	Vector4(.826,.652,.118,.709)]
 const COLORS=["a01d28","355068","c3c6c6","2d333b","e7e8e4","3d4c48","c5b9a2","484552","b9c9d8","172a43","81868c","72232d","413f3c","ced3d7","485f69","a9a69b"]
 class Paint:
 	var body:ShaderMaterial
@@ -49,6 +59,10 @@ class Paint:
 		else:dents[write_index]=point
 		body.set_shader_parameter("falte" if write_index==0 else "knick",point)
 
+func setup_glass(m:ShaderMaterial,i:int):
+	m.set_shader_parameter("linse",LENS[i])
+	m.set_shader_parameter("heck",REAR[i])
+	m.set_shader_parameter("bauform",i)
 func paint(serial:int,key:String)->Paint:
 	var p=Paint.new()
 	if key=="dienst":
@@ -58,6 +72,7 @@ func paint(serial:int,key:String)->Paint:
 	if key=="4" and serial%3!=1:index=4
 	var color=Color(COLORS[index])
 	p.body=materials.zivillack.duplicate()
+	setup_glass(p.body,int(key))
 	p.body.set_shader_parameter("lackfarbe",color)
 	p.body.set_shader_parameter("nummer",float((serial*29+int(key)*7)%64))
 	individual.append(p.body)
@@ -96,13 +111,18 @@ func load_cars(k)->bool:
 				var m=ShaderMaterial.new()
 				m.shader=GLASS if label=="getoent" else FAR if label=="fernlack" else MODEL
 				if m.shader!=FAR:
+					k.set_probe(m)
 					m.set_shader_parameter("taufilm",load("res://art/tau.png"))
 					m.set_shader_parameter("stadt",load("res://pbr/"+k.SPIEGEL[0]+".hdr"))
 					m.set_shader_parameter("abend",load("res://pbr/"+k.SPIEGEL[1]+".hdr"))
 				if m.shader==MODEL:
+					setup_glass(m,0)
+					m.set_shader_parameter("einsaetze",load("res://art/einsaetze.png"))
+					m.set_shader_parameter("optik",load("res://art/optik.png"))
 					m.set_shader_parameter("schilder",load("res://art/kenn.png") if label=="dienstlack" else load("res://art/schilder.png"))
 					m.set_shader_parameter("stern",load("res://art/lenker.png"))
 					m.set_shader_parameter("folie",load("res://art/folierung.png"))
+					m.set_shader_parameter("praegeform",load("res://art/flanke.png"))
 					m.set_shader_parameter("profil",load("res://art/reifen_normal.png"))
 					m.set_shader_parameter("dienst",label=="dienstlack")
 				materials[label]=m

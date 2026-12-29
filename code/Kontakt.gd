@@ -7,9 +7,16 @@ func reset():
 	loose.clear()
 	rebuild_grid=false
 
+func begin_tick():
+	for c in loose:
+		c.slide_origin=c.pos
+		c.slide_yaw=c.yaw
+
 func shove(car,delta:Vector2,turn:float):
 	if not car in loose:
 		loose.append(car)
+		car.slide_origin=car.pos
+		car.slide_yaw=car.yaw
 		car.drift=car.axis*car.speed
 		car.speed=0.
 		car.interrupted=not car.stationary
@@ -124,6 +131,7 @@ func limits(b,car,p:Vector2,yaw:float)->bool:
 				if manifold(d,side,axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,.5*rect.size.x,.5*rect.size.y,car.radii).z>0.:return false
 	for rect in b.dynamic_boxes:
 		if b.in_box(p,car.width,rect) or b.in_box(p+a*.63,car.width,rect) or b.in_box(p-a*.63,car.width,rect):return false
+	if not b.driving and near_body(b.pos-p,axis,car.width,car.extent,car.radii,.283):return false
 	for walker in b.walkers:
 		var r=walker-p
 		if near_body(r,axis,car.width,car.extent,car.radii,.23):return false
@@ -168,6 +176,9 @@ func resolve(b,car,p:Vector2,yaw:float)->Vector2:
 	var right=b.right(yaw)
 	var axis=b.forward(yaw)
 	var t=b.traffic
+	# Beim Aussteigen bleibt das aktuelle Fahrzeug vom Verkehrsindex ausgenommen.
+	# Sein geparkter Stellvertreter nimmt hier die Impulse anderer Wagen an.
+	if not b.driving and t.active:p=transfer(car,t.active,p,axis,right)
 	if p.distance_squared_to(b.where())<88.:
 		for other in b.street_cars:p=transfer(car,other,p,axis,right)
 	else:
@@ -181,10 +192,14 @@ func resolve(b,car,p:Vector2,yaw:float)->Vector2:
 
 func step(b,dt:float):
 	if loose.is_empty():return
+	if not b.driving and b.traffic.active:
+		var parked=b.traffic.active
+		parked.pos=b.car_pos
+		parked.yaw=b.car_angle
+		parked.axis=b.forward(b.car_angle)
+		b.motor.effective_grip=.756 if b.k.wetter and b.k.wetter.regen else 1.
 	for j in range(loose.size()-1,-1,-1):
 		var car=loose[j]
-		car.last_pos=car.pos
-		car.last_yaw=car.yaw
 		var p:Vector2=car.pos+dt*car.drift
 		var yaw:float=wrapf(car.yaw-dt*car.spin,-PI,PI)
 		if not limits(b,car,p,yaw):
@@ -210,6 +225,11 @@ func step(b,dt:float):
 		car.model.position=b.xyz(p,car.suspension)
 		car.model.rotation.y=yaw
 		if car.far_model:car.far_model.transform=car.model.transform
+		if car==b.traffic.active and not b.driving:
+			b.car_pos=p
+			b.car_angle=yaw
+			b.car.position=b.xyz(p)
+			b.car.rotation.y=yaw
 		var retardation:float=(8.86 if car.stationary else 6.01)*b.motor.effective_grip
 		car.drift=car.drift.move_toward(Vector2.ZERO,dt*retardation)
 		car.spin=move_toward(car.spin,0.,dt*2.35)

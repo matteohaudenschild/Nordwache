@@ -1,5 +1,5 @@
 SICHERHEIT NORD SIMULATOR
-Objektschutz in Berlin   /   Windows x64   /   Version 3.0.1
+Objektschutz in Berlin   /   Windows x64   /   Version 3.1.0
 
 Spiel starten, teilen und aktualisieren
 
@@ -80,8 +80,9 @@ Einsteigen und fahren
 Geh zum geparkten Wagen und drücke E in Türnähe. Sitzt eine Person am
 Steuer eines fahrenden Wagens, schau vom Gehweg aus in seine Richtung und
 drücke E, sobald „anhalten“ erscheint. Der Fahrer hält an und schaltet die
-Warnblinkanlage ein. Geh an die Tür und drücke E erneut. Der Fahrer steigt
-aus. Zäune und andere Fahrzeuge können den Blick versperren.
+Warnblinkanlage ein. Geh an die Tür und drücke E erneut. Die Insassen
+steigen aus. Bei 20 der 51 Fahrzeuge ist auch der Beifahrersitz besetzt.
+Zäune und andere Fahrzeuge können den Blick versperren.
 
 Du kannst auch Kombi, Limousine, SUV, Kompaktwagen und Transporter fahren.
 Wenn du in der Schicht einen fremden Wagen übernimmst, wechselst du ins
@@ -99,6 +100,11 @@ Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
 • Die Spiegel zeigen den Verkehr hinter dir vereinfacht und mit geringerer
   Bildrate. Bei einem Fahrzeug neben dir leuchtet die Spurwechselwarnung.
   Die Blinker stellen sich nach dem Abbiegen zurück.
+• Bei Vorwärtsfahrt bremst du mit S (Controller LT), beim Rückwärtsfahren
+  mit W (RT). Lass die Taste am Haltepunkt los, sonst wechselst du nach
+  einer kurzen Pause die Richtung. Mit der Leertaste (A) sperrst du die
+  Hinterräder. Damit brauchst du mehr Platz zum Anhalten. In einer Kurve
+  kann das Heck ausbrechen.
 • Gewicht, Radstand, Lenkwinkel und Motorleistung unterscheiden sich je
   nach Fahrzeug. Bei Regen verlängert sich der Bremsweg. Scharfe Kurven
   verringern die Haftung, die dir zum Beschleunigen und Bremsen bleibt.
@@ -107,6 +113,9 @@ Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
   als ein frontaler Aufprall. Die Karosserie zeigt bis zu zwei Dellen.
   Beim Rangieren folgen die Kontakte der Rundung der Stoßfänger. Vorn
   und hinten fällt diese Rundung je nach Fahrzeug unterschiedlich aus.
+• Ein rutschender Wagen kann auch ein stehendes oder geparktes Auto
+  verschieben. Bei einem Seitenaufprall kann dein Wagen quer zur Fahrbahn
+  rutschen. Steig erst ein, wenn er wieder steht.
 • Bremse im Dienst rechtzeitig auf 20 km/h herunter. Für zu schnelles
   Fahren, Zusammenstöße und rote Ampeln kannst du Punkte verlieren.
 • Zum Aussteigen musst du anhalten. Falls beide Türen blockiert sind,
@@ -172,8 +181,9 @@ auf beweglichen Objekten können sich mit ihnen bewegen. Die Spielwelt ist
 nicht vollständig zerstörbar. Spielfiguren reagieren auf Treffer und können
 nach mehreren Treffern sterben. Ihre Lebenspunkte sind nicht sichtbar.
 Auch Insassen können durch Glasscheiben getroffen werden. Karosserie und
-Pfosten schirmen sie ab. Der Wagen bremst, wenn der Fahrer ausfällt.
-Beim Neustart des freien Spiels sind die Figuren wieder da.
+Pfosten schirmen sie ab. Beide Sitze haben eine eigene Trefferzone.
+Wird eine Person im Wagen verletzt, bremst das Fahrzeug und aktiviert
+den Warnblinker. Beim Neustart des freien Spiels sind die Figuren wieder da.
 
 Verletzt du in einer bewerteten Schicht eine Person, endet die Schicht
 und das Spiel wechselt automatisch in den freien Modus. Über Esc und
@@ -235,8 +245,20 @@ Mit F4 oder in den Einstellungen kannst du Regen auswählen. Im Cockpit hörst
 du die Scheibenwischer. Draußen ändern sich die Schrittgeräusche.
 
 Die schnelle Grafikstufe vereinfacht die Darstellung nasser Oberflächen.
-Beim ersten Start und beim ersten Wechsel von Licht oder Wetter kann
-das Vorbereiten der Grafik einige Sekunden dauern.
+Beim Laden bereitet das Spiel Cockpit, Regen und die Spiegelungen von
+Kanal, Parkteich und Brunnen vor. Beim ersten Start und nach einem
+Treiberwechsel kann das je nach Grafikkarte einige Minuten dauern.
+Bei der ersten Fahrt und beim Wetterwechsel kann das Bild kurz stocken.
+
+Auf unterstützten Geräten nutzt das Spiel Vulkan. Unten links auf dem
+Ladebildschirm siehst du, welcher Grafikmodus aktiv ist. Bleibt das Bild
+schwarz oder zeigt es Darstellungsfehler, schließe das Spiel. Öffne im
+Spielordner per Rechtsklick ein Terminal und starte den Kompatibilitätsmodus
+mit folgendem Befehl für PowerShell.
+
+.\Nordwache.exe --rendering-method gl_compatibility --rendering-driver opengl3_angle
+
+Der Befehl gilt nur für diesen Start. Du behältst deine Spielstände.
 
 Das Spiel läuft offline. Godot, C++ und die Editoren brauchst du nur zum
 Bearbeiten oder erneuten Bauen. Quellcode, Blender-Datei und Anleitung

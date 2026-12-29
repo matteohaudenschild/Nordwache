@@ -3,6 +3,7 @@
 param(
     [string]$Godot = $env:GODOT4,
     [switch]$Bildschirm,
+    [switch]$Kompatibel,
     [switch]$MitDienst,
     [switch]$Messung,
     [switch]$Fuhrpark,
@@ -21,7 +22,10 @@ function Invoke-GameCheck([string]$name, [string]$extras = '', [bool]$display = 
     $time = [Diagnostics.Stopwatch]::StartNew()
     $logfile = "$log\$name.log"
     $options = '--headless'
-    if ($display) { $options = '--rendering-driver opengl3_angle --resolution 1152x648 --position -4090,12 --disable-vsync' }
+    if ($display) {
+        $options = '--resolution 1152x648 --position -4090,12 --disable-vsync'
+        if ($Kompatibel) { $options += ' --rendering-method gl_compatibility --rendering-driver opengl3_angle' }
+    }
     $options += ' --audio-driver Dummy --path "'+$base+'" --log-file "'+$logfile+'" '
     if ($name -eq 'Import') { $options += '--import' }
     elseif ($name -eq 'Dienst') { $options += '-- --selbsttest' }
@@ -46,7 +50,7 @@ function Invoke-GameCheck([string]$name, [string]$extras = '', [bool]$display = 
     Write-Output ("Bestanden in {0:N1} s" -f $time.Elapsed.TotalSeconds)
 }
 Invoke-GameCheck 'Import'
-foreach ($name in 'Fahrtest','Dynamik','Kurve','Kontur','Abprall','Bedienung','Spielstand','Torwache','Strassen','Grafik') { Invoke-GameCheck $name }
+foreach ($name in 'Fahrtest','Mitfahrt','Dynamik','Kurve','Bremsen','Ausrollen','Kontur','Abprall','Fremdstoss','Bildlauf','Radlauf','Bedienung','Spielstand','Torwache','Strassen','Grafik') { Invoke-GameCheck $name }
 Invoke-GameCheck 'Fernverkehr' "$Verkehr"
 if ($Fuhrpark) { Invoke-GameCheck 'AlleAutos' }
 if ($MitDienst) { Invoke-GameCheck 'Dienst' }

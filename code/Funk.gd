@@ -1,5 +1,10 @@
 extends Node
-var quiet:=DisplayServer.get_name()=="headless"
+# Die Videoausgabe kann trotz des stummen Audiotreibers aufzeichnen.
+static func has_output()->bool:
+	return AudioServer.get_driver_name()!="Dummy" or not Engine.get_write_movie_path().is_empty()
+
+var quiet:=not has_output()
+var loops:Array[AudioStreamPlayer]=[]
 var clips: Dictionary={}
 var players: Array[AudioStreamPlayer]=[]
 var background:AudioStreamPlayer
@@ -30,7 +35,7 @@ func source(clip:AudioStream=null,level:=-22.) -> AudioStreamPlayer:
 	add_child(player)
 	if clip!=null:
 		player.stream=clip
-		if not quiet:player.play()
+		loops.append(player)
 	return player
 
 func build():
@@ -124,7 +129,16 @@ func foot_contact(s,b,landed:bool):
 	else:
 		custom(surface+str(b.step_count%6),gain,pitch)
 
+# Ein kurzer Ausklang verhindert Knackser. Der ruhende Motor und die
+# trockene Straße belegen beim Gehen keine Audiostimmen.
+func mix_loops():
+	for track in loops:
+		if track.playing:
+			if track.volume_db< -76. or volume<=.001:track.stop()
+		elif track.volume_db> -69. and volume>.001:track.play()
+
 func update(s,b,dt:float,playing:bool,menu:bool):
+	if quiet:return
 	var in_car:bool=b.driving and playing
 	wipers(b,in_car and b.cockpit)
 	if in_car and not quiet and relay!=b.indicators.changed:
@@ -180,6 +194,7 @@ func update(s,b,dt:float,playing:bool,menu:bool):
 	var rain_gain=-31. if not playing else -28. if shelter else -12.
 	rain.volume_db=lerpf(rain.volume_db,rain_gain if s.k.wetter.regen else -80.,blend*.62)
 	background.volume_db=lerpf(background.volume_db,-27. if menu else -33. if not playing else -24. if in_car or s.in_booth() else -18.,blend)
+	mix_loops()
 	if playing and not in_car and (b.land_count>last_land or (b.step_count>last_step and b.grounded)):
 		foot_contact(s,b,b.land_count>last_land)
 	last_step=b.step_count

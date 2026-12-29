@@ -64,11 +64,12 @@ def convert(obj,origin,scl,colour,ao,service=False):
     data=[]
     for j,m in enumerate(mesh.materials):
         tag=m.name.replace('_body','').split('.')[0]
-        if tag=='lens':continue
+        if tag in ('lens','plate'):continue
         mask=(mi==j).repeat(3)
         if not mask.any():continue
         kind,col=K.get(tag,(0,0x262b30))
         if tag=='paint':col=colour
+        if obj.name.startswith('Halter'):kind=10
         p=points[mask]
         w=normals[mask]
         uv=tex[mask].copy()
@@ -151,8 +152,8 @@ def service_details():
     for side in (-1,1):
         p=(0,.48 if side<0 else .827,side*2.052)
         box('Halter'+str(side),p,(.546,.139,.028),'trim_matte_body',.008)
-    for i in range(6):
-        box('Kuehler'+str(i),(0.,.578+i*.019,-2.047),(.544,.007,.024),'reflector',.002)
+    for i in range(5):
+        box('Kuehler'+str(i),(0.,.608+i*.022,-2.042),(.567,.006,.022),'reflector',.002)
     box('Antenne',(0,1.451,1.01),(.052,.053,.133),'trim_gloss',.024)
     for s in (-1,1):
         box('Scheibenwischer'+str(s),(.284*s,1.054,-.733),(.53,.012,.018),'trim_matte_body',.005)
@@ -212,11 +213,11 @@ def make_blend():
     bpy.ops.import_scene.gltf(filepath=str(out/'Revier21.glb'))
     bpy.ops.file.pack_all()
     scene=bpy.context.scene
-    bpy.ops.object.camera_add(location=(-5.6,4.4,1.58))
+    bpy.ops.object.camera_add(location=(-5.9,4.74,1.849))
     cam=bpy.context.object;cam.name='Revier 21 | Kamera'
     cam.rotation_euler=(Vector((0,.0,.72))-cam.location).to_track_quat('-Z','Y').to_euler()
-    cam.data.lens=57;scene.camera=cam
-    for pos,power,size in [((-3.2,1.8,5.08),640,4.2),((2.8,-1.7,3.8),990,3.5),((.3,4.,1.4),225,2.1)]:
+    cam.data.lens=55;scene.camera=cam
+    for pos,power,size in [((-4.2,1.65,5.18),690,3.8),((2.2,-2.7,3.8),920,3.45),((1.45,4.4,1.8),172,2.1)]:
         bpy.ops.object.light_add(type='AREA',location=pos)
         l=bpy.context.object;l.data.shape='RECTANGLE';l.data.size=size;l.data.size_y=size*.42;l.data.energy=power
         l.rotation_euler=(Vector((0.,0.,.75))-l.location).to_track_quat('-Z','Y').to_euler()
@@ -226,7 +227,7 @@ def make_blend():
     floor=bpy.context.object;floor.name='Studioboden'
     mat=bpy.data.materials.new('Beton');mat.diffuse_color=(.129,.135,.147,1.);mat.roughness=.53
     floor.data.materials.append(mat)
-    scene.render.engine='CYCLES';scene.cycles.samples=6;scene.cycles.use_denoising=True
+    scene.render.engine='CYCLES';scene.cycles.samples=14;scene.cycles.use_denoising=True
     scene.render.resolution_x=1200;scene.render.resolution_y=720;scene.render.resolution_percentage=100
     scene.render.filepath="//Fahrzeugstudie.png"
     bpy.context.preferences.filepaths.save_version=0
@@ -235,10 +236,168 @@ def make_blend():
         if img.packed_file and img.source=='FILE':
             img.filepath_raw='//'+(Path(img.filepath).name or img.name+'.png')
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'Revier21.blend'),compress=True)
+# Einsatzteile. Der obere Teil der Textur ist ein fein gerastertes
+# Wabengitter. Die vier Felder unten werden von allen Karosserien geteilt.
+def tiles(uv,kind):
+    if kind==14:return uv
+    v=uv.copy()
+    v[:,0]=(kind-16+.012+v[:,0]*.976)*.25
+    v[:,1]=(2+.012+v[:,1]*.976)/3
+    return v
+
+def part(p,n,uv,kind,col=0xffffff):
+    return np.column_stack((p,np.broadcast_to(n,p.shape),np.broadcast_to(rgb(col),p.shape),
+        np.ones(len(p)),tiles(uv,kind),np.full(len(p),kind),np.ones(len(p)))).astype('<f4')
+
+def medallion(parts,center,u,v,size,kind,count=18,depth=.003):
+    u=np.array(u);v=np.array(v);front=np.cross(u,v)
+    angles=np.arange(count+1)[:,None]*(math.tau/count)
+    xy=np.concatenate((np.cos(angles),np.sin(angles)),axis=1)
+    ring=xy@np.vstack((u,v))
+    face=ring*size+np.asarray(center)
+    pts=np.empty((count,3,3))
+    pts[:,0]=np.asarray(center)+front*depth
+    pts[:,1]=face[:-1];pts[:,2]=face[1:]
+    normal=np.empty_like(pts)
+    normal[:,0]=front
+    normal[:,1]=ring[:-1]*.196+front*.9806
+    normal[:,2]=ring[1:]*.196+front*.9806
+    uv=np.zeros((count,3,2));uv[:,1]=xy[:-1];uv[:,2]=xy[1:]
+    uv=uv.reshape(-1,2)*[.5,-.5]+.5
+    parts.append(part(pts.reshape(-1,3),normal.reshape(-1,3),uv,kind,0x353942 if kind==17 else 0xffffff))
+    if depth<.0035:return
+    # Dunkler Sockel bis leicht unter die Karosserie.
+    d=front*(.023 if kind in (14,16) else .006)
+    p0=face[:-1];p1=face[1:]
+    edge=np.stack((p0,p0-d,p1,p1,p0-d,p1-d),axis=1)
+    normals=(ring[1:]+ring[:-1])*.5
+    normals/=np.linalg.norm(normals,axis=1)[:,None]
+    count=len(p0)*6
+    parts.append(part(edge.reshape(-1,3),np.repeat(normals,6,axis=0),np.zeros((count,2)),17,0x292a30))
+
+def hub(parts,index):
+    # Rechtes Vorderrad in Nabenkoordinaten, die übrigen Räder werden im Spiel gedreht.
+    x=[.062,.066,.079,.069,.069,.064][index]
+    bolt=[.057,.059,.069,.071,.071,.062][index]
+    number=6 if index==4 else (0 if index==2 else 5)
+    for i in range(number):
+        w=(i+.5)*(math.tau/number)
+        medallion(parts,(bolt,.047*math.cos(w),.047*math.sin(w)),(0,0,-1),(0,1,0),.0095,17,8,.001)
+    medallion(parts,(x,0.,0.),(0,0,-1),(0,1,0),.0301,16,16,.0039)
+
+def fittings_glass(parts,index):
+    # Die Kühlerflächen behalten das ursprüngliche Netz und bekommen eine
+    # Projektion in Fahrzeugkoordinaten. So gibt es keine flimmernde Deckfläche.
+    for q in parts:
+        if q[0,12] not in (0,9):continue
+        pos=q[:,:3].reshape(-1,3,3)
+        x,y,z=pos.mean(1).T
+        is_dark=np.mean(q[::3,6:9],axis=1)<.167
+        upper=(np.abs(x)<[.361,.364,.396,.364,.52,.361][index])&(y>.514)&(y<.905)
+        lower=(np.abs(x)<[.49,.491,.566,.476,.0,.49][index])&(y>.29)&(y<=.514)
+        active=is_dark&(z<-1.875)&((upper&(q[::3,12]==9))|(lower&(q[::3,12]==0)))
+        use=active.repeat(3)
+        q[use,12]=15
+        q[use,10]=.5+q[use,0]*.5
+        q[use,11]=(1.-q[use,1])*(2./3.)
+
+    tri=np.concatenate(parts)[:,:3].reshape(-1,3,3)
+    tri=tri[(np.abs(tri[:,:,2].mean(1))>1.55)&(tri[:,:,1].mean(1)<1.17)]
+    base=tri[:,0];ex=tri[:,1]-base;ey=tri[:,2]-base
+    det=ex[:,0]*ey[:,1]-ex[:,1]*ey[:,0]
+    det[np.abs(det)<1e-10]=np.nan
+    def outer(x,y,d):
+        a,b=x-base[:,0],y-base[:,1]
+        r=(a*ey[:,1]-b*ey[:,0])/det
+        t=(b*ex[:,0]-a*ex[:,1])/det
+        z=(base[:,2]+r*ex[:,2]+t*ey[:,2])*d
+        take=(r>=-1.e-5)&(t>=-1.e-5)&(r+t<=1.00001)&(z>1.5)
+        return z[take].max() if take.any() else 0.
+
+    def insert(x,y,w,h,kind,d):
+        # Den Rand in der Mitte und an den abgerundeten Ecken abtasten.
+        samples=[]
+        span=outer(x,y,d)
+        if span<1.702:return
+        for row in (0,.5,1.):
+            for col in (0,.25,.5,.75,1.):
+                u=x+(col-.5)*w*d
+                v=y+(.5-row)*h*(.78 if col==0 or col==1 else 1.)
+                z=outer(u,v,d)
+                samples.append((u,v,d*(max(span-.038,z)+.0065),col,row))
+        a=np.array(samples)
+        # Dreiecke gegen den Uhrzeigersinn in der lokalen Ebene.
+        indices=np.array([i+np.array((0,5,1,5,6,1)) for i in range(10) if i%5!=4]).ravel()
+        pos=a[indices,:3].reshape(-1,3,3)
+        normal=np.cross(pos[:,1]-pos[:,0],pos[:,2]-pos[:,0])
+        normal/=np.linalg.norm(normal,axis=1)[:,None]
+        parts.append(part(pos.reshape(-1,3),np.repeat(normal,3,axis=0),a[indices,3:5],kind))
+
+    # Lage jeweils in Metern, y vom Fahrbahnniveau gemessen.
+    y0=[.655,.618,.682,.709,.767,.651][index]
+    back=[.951,.875,.751,.942,.838,.955][index]
+    z0=[2.064,2.175,2.154,2.161,2.253,2.061][index]
+    fog=[(.652,.329,.127,.039),(.649,.321,.117,.037),(.709,.341,.082,.046),
+         (.654,.388,.146,.054),(.523,.398,.140,.049),(.651,.327,.134,.043)][index]
+    spot=[.501,.512,.514,.571,.533,.504][index]
+    for side in (-1,1):
+        if index!=4:insert(fog[0]*side,fog[1],fog[2],fog[3],18,-1.)
+        if index in (0,2,4,5):
+            insert((.681 if index!=4 else .612)*side,.358 if index!=4 else .431,.126,.024,19,1.)
+        for direction in (-1.,1.):
+            for x in (.375,.612):
+                if index==4 and direction>0. and x>.6:continue
+                h=spot if direction<0. else (.50 if index!=4 else .455)
+                z=outer(x*side,h,direction)
+                if z>1.82:
+                    medallion(parts,(x*side,h,(z+.0034)*direction),(direction,0,0),(0,1,0),.0118,17,10,.001)
+    for d in (-1.,1.):
+        x=-.412 if index==4 and d>0 else 0.
+        h=y0 if d<0 else back
+        extent=max(z0 if d<0 else 0.,outer(x,h,d))
+        if extent<1.72:continue
+        badge=14 if index==5 else 16
+        medallion(parts,(x,h,d*(extent+.006)),(d,0,0),(0,1,0),.046 if d<0 else .039,badge,24,.005)
+
+def studio_details(parts):
+    # Gleiche Einbauteile für das bearbeitbare Blender-Modell und die separate
+    # Unreal-Studie. Die im Spiel direkt aufgetragene Gitterstruktur wird hier
+    # als Materialschicht auf den betreffenden Karosserieflächen zusammengefasst.
+    def group(tag,use,texture,metal,rough):
+        if not len(use):return
+        pos=use[:,:3].copy()
+        pos[:,0]*=-1.
+        pos=pos[:,[0,2,1]]
+        # Koordinatentransformation X, Z, Y inklusive gespiegelter X-Achse
+        # erhält die Händigkeit. Vor der finalen Weltrotation anlegen.
+        faces=np.arange(len(pos)).reshape(-1,3)
+        mesh=bpy.data.meshes.new(tag)
+        mesh.from_pydata(pos.tolist(),[],faces.tolist())
+        mesh.update()
+        uv=mesh.uv_layers.new(name="Einsatz")
+        mat=bpy.data.materials.new(name=tag)
+        mat.use_nodes=True
+        bs=mat.node_tree.nodes.get("Principled BSDF")
+        tex=mat.node_tree.nodes.new('ShaderNodeTexImage')
+        tex.image=bpy.data.images.load(str(pr/'art'/texture),check_existing=True)
+        mat.node_tree.links.new(tex.outputs[0],bs.inputs['Base Color'])
+        bs.inputs['Metallic'].default_value=metal
+        bs.inputs['Roughness'].default_value=rough
+        values=use[:,10:12].copy();values[:,1]=1.-values[:,1]
+        uv.data.foreach_set("uv",np.ascontiguousarray(values,dtype=np.float32).reshape(-1))
+        mesh.materials.append(mat)
+        obj=bpy.data.objects.new(tag,mesh)
+        bpy.context.scene.collection.objects.link(obj)
+    buf=np.concatenate(parts)
+    inserts=buf[buf[:,12]>=15].copy()
+    inserts[inserts[:,12]==15,2]-=.0018
+    group("Zierblenden",inserts,"einsaetze.png",.31,.329)
+    group("Plaketten",buf[buf[:,12]==14],"lenker.png",.45,.233)
+
 def fittings(parts,idx):
     # Halter, Schilder und Rippen auf die Stoßstangen des jeweiligen Typs setzen.
     positions=[((.469,-2.059),(.806,2.025)),((.454,-2.18),(.706,2.164)),
-               ((.476,-2.153),(.557,2.177)),((.538,-2.163),(.797,2.155)),
+               ((.446,-2.153),(.605,2.177)),((.538,-2.163),(.797,2.155)),
                ((.526,-2.29),(.608,2.281))]
     def panel(c,w,h,kind,color):
         uv=np.array([[0,1],[1,1],[1,0],[1,0],[0,0],[0,1]],dtype='<f4')
@@ -257,12 +416,16 @@ def fittings(parts,idx):
     if idx==5:
         for y,z in [(.48,-2.0685),(.827,2.0685)]:
             panel((0.,y,z),np.array([.518*np.sign(z),0.,0.]),np.array([0.,.117,0.]),13,0xffffff)
-        panel((0.,.633,-2.061),np.array([-.07,0.,0.]),np.array([0.,.07,0.]),14,0xffffff)
         return
     for y,z in positions[idx]:
         s=np.sign(z)
         box((0.,y,z-s*.028),.53,.129,.056,0x151619,0)
         panel((0.,y,z+s*.0014),np.array([.518*s,0.,0.]),np.array([0.,.122,0.]),13,0xffffff)
+    if idx==4:
+        # Tiefer Einsatz unterhalb der vorderen Kennzeichenaussparung.
+        box((0.,.464,-2.266),.935,.026,.018,0x151820,10)
+        for i in range(3):
+            box((0.,.355+i*.034,-2.268),.956,.008,.015,0x333b40,4)
     for j in range([5,4,0,6,6][idx]):
         y=[.592,.577,.0,.652,.719][idx]
         z=[-2.057,-2.168,0.,-2.155,-2.245][idx]
@@ -299,6 +462,42 @@ def remove_masks(nm):
     m.to_mesh(body.data);m.free()
     body.data.update()
     print("KLARSICHT",nm,len(mask))
+def round_tyre(parts,mid,scale,axle,texture):
+    # Die Karosserie wurde in Fahrtrichtung verkürzt. Am Rad gilt in der
+    # Roll-Ebene der gleiche Maßstab für beide Achsen. Nur die Mitte folgt
+    # dem verkürzten Radstand. So ändert sich die Aufstandshöhe nicht.
+    gain=scale[1]/scale[2]
+    for q in parts:
+        if abs(gain-1)>1.e-6:
+            q[:,2]=mid[2]+(q[:,2]-mid[2])*gain
+            q[:,5]/=gain
+            q[:,3:6]/=np.maximum(1.e-8,np.linalg.norm(q[:,3:6],axis=1)[:,None])
+        if not texture or int(q[0,12])!=3:continue
+        side=1. if axle[1]=='R' else -1.
+        outside=(q[:,3].reshape(-1,3).mean(1)*side>.50).repeat(3)
+        q[outside,12]=21
+        q[outside,10]=.5-side*(q[outside,2]-mid[2])*.481/mid[1]
+        q[outside,11]=.5-(q[outside,1]-mid[1])*.481/mid[1]
+
+def arches(parts,centers,scale):
+    # Platz für die größere Längsausdehnung am Radlauf schaffen. Weiter
+    # außen an der Tür und an der Stoßstange klingt die Korrektur weich aus.
+    gain=scale[1]/scale[2]-1.
+    if abs(gain)<1.e-6:return
+    for axle,(x,y,z) in centers.items():
+        side=1. if x>0. else -1.
+        for q in parts:
+            delta=q[:,2]-z
+            keep=(np.abs(delta)<.61)&(q[:,1]<.93)&(q[:,0]*side>.42)
+            if not keep.any():continue
+            u=q[keep]
+            a=np.hypot((u[:,2]-z)*(1.+gain),u[:,1]-y)/y
+            value=np.clip((1.85-a)/.63,0.,1.)
+            strength=value*value*(3.-2.*value)*np.clip((u[:,0]*side-.42)/.168,0.,1.)
+            q[keep,2]+=delta[keep]*gain*strength
+            u[:,5]/=(1.+gain*strength)
+            q[keep,3:6]=u[:,3:6]/np.maximum(1.e-8,np.linalg.norm(u[:,3:6],axis=1)[:,None])
+
 def load_vehicle(nm,idx,lod,paint,special=False):
     key=nm+'_'+str(lod)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -309,7 +508,7 @@ def load_vehicle(nm,idx,lod,paint,special=False):
     occ=next((x.get('uri') for x in desc.get('images',[]) if x.get('name','').startswith('body_ao')),None)
     ao=read_image(inp/occ) if occ else None
     scale=np.array({'hatchback':(1.,1.,1.),'estate-car':(.952,.972,.923),'family-sedan':(.952,.968,.887),'suv':(.94,.944,.926),'delivery-van':(.955,.932,.768)}[nm])
-    shell=[];glass=[];wheels=[];centers={};turn=[];interior=[]
+    shell=[];glass=[];wheels=[];centers={};turn=[];interior=[];rims=[];studio_rim=[]
     for obj in bpy.context.scene.objects:
         if obj.type!='MESH':continue
         parent=obj
@@ -322,11 +521,22 @@ def load_vehicle(nm,idx,lod,paint,special=False):
             co=np.concatenate(p,axis=0)[:,:3]
             mid=(co.min(axis=0)+co.max(axis=0))*.5
             centers[axle]=[round(float(x),5) for x in mid]
+            round_tyre(p,mid,scale,axle,lod<2)
             wheels+=p
-            if axle=='FR' and (lod==1 or special):
+            if axle=='FR' and lod<2:
                 single=[q.copy() for q in p]
                 for q in single:q[:,:3]-=mid
-                add('rad' if special else 'rad'+str(idx),single,'reifen')
+                hub(single,5 if special else idx)
+                if not special:
+                    for side in ('FR','FL','RR','RL'):
+                        for insert in single[len(p):]:
+                            q=insert.copy()
+                            if side[1]=='L':
+                                q[:,[0,2,3,5]]*=-1.
+                            # Versetzen erst, wenn alle Naben bekannt sind.
+                            rims.append((side,q))
+                else:studio_rim=single[len(p):]
+                add('rad' if special else ('rad' if lod==0 else 'rollen')+str(idx),single,'reifen')
             continue
         data=convert(obj,0.,scale,paint,ao,special)
         if special and label.startswith("steering_wheel"):
@@ -337,23 +547,40 @@ def load_vehicle(nm,idx,lod,paint,special=False):
             for q in data:
                 if int(q[0,12])==12:glass.append(q)
                 else:shell.append(q)
+    arches(shell,centers,scale)
     if special:
+        fittings_glass(shell,5)
         fittings(shell,5)
+        accessories=list(shell)
+        for side,center in centers.items():
+            for insert in studio_rim:
+                q=insert.copy()
+                if side[1]=='L':q[:,[0,2,3,5]]*=-1.
+                q[:,:3]+=center
+                accessories.append(q)
+        studio_details(accessories)
         assert len(wheels)>0 and turn and glass
         add("wagen",shell+interior+[np.column_stack((q[:,:3]+[-.37,.94,-.12],q[:,3:])).astype('<f4') for q in turn],'dienstlack')
         add("wagen",glass,'getoent')
         add("lenksaeule",turn,"innenraum")
         vehicles['dienst']=centers
         make_blend()
-    elif lod==1:
+    elif lod==0 or lod==1:
         assert len(centers)==4,(key,centers)
+        fittings_glass(shell,idx)
         fittings(shell,idx)
-        vehicles[str(idx)]=centers
-        add("verkehr"+str(idx),shell,'zivillack')
-        add("verkehr"+str(idx),glass,'getoent')
-        add("parknah"+str(idx),shell+wheels,'zivillack')
-        add("parknah"+str(idx),glass,'getoent')
-        if idx==4:
+        for side,q in rims:
+            q[:,:3]+=centers[side]
+            wheels.append(q)
+        name=("verkehr" if lod==0 else "kolonne")+str(idx)
+        add(name,shell,'zivillack')
+        add(name,glass,'getoent')
+        if lod==0:
+            vehicles[str(idx)]=centers
+        else:
+            add("parknah"+str(idx),shell+wheels,'zivillack')
+            add("parknah"+str(idx),glass,'getoent')
+        if idx==4 and lod==1:
             add('dienst',shell+wheels,'zivillack')
             add('dienst',glass,'getoent')
     else:
@@ -361,8 +588,10 @@ def load_vehicle(nm,idx,lod,paint,special=False):
         add("parkauto"+str(idx),shell+wheels+glass,'fernlack')
     print("RADSATZ",key,centers)
 for idx,(nm,col) in enumerate([('hatchback',0x9c2026),('estate-car',0xb7bdc3),('family-sedan',0x243b53),('suv',0x455356)]):
+    load_vehicle(nm,idx,0,col)
     load_vehicle(nm,idx,1,col)
     load_vehicle(nm,idx,2,col)
+load_vehicle('delivery-van',4,0,0xe3e6e8)
 load_vehicle('delivery-van',4,1,0xe3e6e8)
 load_vehicle('delivery-van',4,2,0xe3e6e8)
 load_vehicle('hatchback',0,0,0xeff3f5,True)

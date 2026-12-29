@@ -41,7 +41,7 @@ code/Figur.gd        Verhalten, Reaktionen und interne Lebenspunkte
 code/Darsteller.gd   Skelett, Bekleidung und drei Detailstufen für Nahmodelle
 code/Stadtplan.gd    Mitlaufende Karte und A*-Suche auf dem Straßennetz
 code/Verkehr.gd      Elf Rundstrecken, Fahrzeugübernahme und Türprüfung
-code/Insasse.gd      Sitzposition, Körperhaltung und Reaktion bei Treffern
+code/Insasse.gd      Sitze, Gurtband, Lenkradkontakt und Reaktion bei Treffern
 code/Ampel.gd        Ampelphasen, Haltelinien und Rotlichtprüfung
 code/Kreuzung.gd     Freigabe und Belegung von Kreuzungen
 code/Kiez.gd         Bäume, Fahrräder und weitere Details am Straßenrand
@@ -70,9 +70,13 @@ cpp/Haeuser.hpp      Gebäudetypen, Geschäfte, Dächer und Balkone
 cpp/Baeume.hpp       Baumkronen, Äste und Entfernungsstufen
 cpp/Park.hpp         Park, Brunnen und Kunst im öffentlichen Raum
 cpp/Ufer.hpp         Wasser, Uferwege, Schiffe und Brücken
+cpp/Garten.hpp       Teich, Wasserpflanzen, Springbrunnen und Wasserstrahlen
+cpp/Stadtgruen.hpp   Baumscheiben aus Gusseisen, Laub und Gras
 cpp/Lichtplan.hpp    Umgebungsverdeckung, Lichtkegel und Fahrspuren
 cpp/Belag.hpp        Straßenverschleiß und Risse mit FastNoiseLite
 cpp/Flotte.hpp       Beklebung, Kennzeichen und Instrumente
+cpp/Optik.hpp        Projektoren, Rücklichter und Fahrzeugteile
+cpp/Fernwagen.hpp    Vereinfachte Karosserien für die Fernansicht
 cpp/Spuren.hpp       Wasserperlen, Reifen- und Schadensspuren
 cpp/Lichter.hpp      Fahrzeugbeleuchtung und Cockpit
 cpp/Personen.hpp     Gliedmaßen, Gesichter, Kleidung und Ausweise
@@ -86,11 +90,14 @@ art/stadt.nord       Generierte Modellgruppen und Kollisionsrechtecke
 art/licht.nord       Vorberechnete Beleuchtung des Untergrunds
 art/abrieb.nord      Variationen der Fahrbahnoberfläche
 art/fuhrpark.nord    Fahrzeuge in mehreren Detailstufen und Radpositionen
+art/umwelt.nord      Straßenumgebung aus 48 Ansichten bei Tag und am Abend
+Werkstatt/Umfeld.gd  Neuaufnahme der Stadt für Lack und Scheiben
 art/kiez.nord        Modelle für den Straßenraum
 Werkstatt/           Blender-Datei, Unreal-Studie, Modellbau und Prüfungen
 pbr/                 Lokale Foto-, Normal- und Materialkarten, Panoramen
 personen/            Sechs angepasste, bekleidete Figuren und ihre Texturen
 code/*.gdshader      Oberflächen, Fenster, Lack, Wasser, Regen und Licht
+code/*.gdshaderinc   Umgebungslicht und Projektion der Spiegelbilder
 audio/stadt.wav      Für dieses Spiel erzeugte Stadtatmosphäre
 audio/regen.wav      Regengeräusch mit überblendeten Schleifenenden
 audio/               Motor, Rollgeräusch, Karosserie und Regen im Innenraum

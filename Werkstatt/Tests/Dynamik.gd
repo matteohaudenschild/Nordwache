@@ -29,8 +29,10 @@ func advance(n:int,wish:Vector2,rate:float):
 func braking(wet:bool,rate:float)->float:
 	var initial=Vector2(4.,20.85)
 	stage(initial,-PI*.5,13.89,wet)
-	b.handbrake=true
-	advance(int(rate*2.7),Vector2.ZERO,rate)
+	# Betriebsbremse bis zum Stillstand. Vor dem Einlegen des Rückwärtsgangs lösen.
+	for i in ceili(rate*2.7):
+		advance(1,Vector2(0.,-1.),rate)
+		if b.speed<=.001:break
 	check(absf(b.speed)<.10,"Bremsung")
 	var dist=initial.distance_to(b.car_pos)
 	print("Bremsweg 50 km/h ",rate," Hz ",dist," m ",wet)

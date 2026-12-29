@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+#include "res://code/Farbraum.gdshaderinc"
 uniform sampler2D koernung:hint_normal,filter_linear_mipmap,repeat_enable;
 uniform vec4 farbton:source_color=vec4(.708,.82,.863,1.);
 uniform bool metall=false;
@@ -67,4 +68,5 @@ void fragment(){
  vec3 gleam=vec3(1.,.717,.391)*passing*(.208+.792*window)*(.082+base*.754);
  ALBEDO=plastic+sun*(base*.364*dash+spec)+gleam+vec3(.021,.071,.083)*glow*(.32+spaet);
 
+ ALBEDO=nordfarbe(ALBEDO);
 }

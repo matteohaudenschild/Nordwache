@@ -6,9 +6,9 @@ config/name="Sicherheit Nord Simulator"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Nordwache"
 config/description="Sicherheit Nord Simulator"
-config/version="3.0.1"
+config/version="3.1.0"
 run/main_scene="res://Nordwache.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.7", "Mobile")
 run/max_fps=60
 boot_splash/image="res://art/start.png"
 boot_splash/fullsize=false
@@ -38,8 +38,12 @@ driver/enable_input=false
 common/physics_ticks_per_second=60
 
 [rendering]
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_d3d12=false
+rendering_device/fallback_to_opengl3=true
+rendering_device/pipeline_cache/save_chunk_size_mb=64.0
 gl_compatibility/driver.windows="opengl3_angle"
 lights_and_shadows/directional_shadow/size=2048
 textures/default_filters/use_nearest_mipmap_filter=false

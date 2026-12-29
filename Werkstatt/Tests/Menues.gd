@@ -62,10 +62,16 @@ func draw():
 func go():
 	g=load("res://code/Spiel.gd").new()
 	g.test_only=true
+	g.test_start=true
 	root.add_child(g)
+	while not g.live:await process_frame
 	seed(42)
 	b=g.b
 	await draw()
+	expect(not g.s.active and g.display_mode=="menu","Nach dem Laden im Hauptmenü")
+	expect(not b.driving and b.car_pos==b.STELLPLATZ and b.cockpit and not b.torch_on,"Übergabe des Dienstwagens")
+	expect(not g.s.traffic.visible and not g.s.traffic.enabled and not b.driver.visible,"Kein Verkehr der Ladeansicht")
+	expect(not g.k.wetter.regen and g.k.night==0. and not g.k.wetter.showers.visible,"Wetter der Ladeansicht zurückgesetzt")
 	click("settings")
 	await draw()
 	expect(g.display_mode=="optionen" and not g.advanced_settings,"Seite eins")
@@ -114,8 +120,114 @@ func go():
 	g.key_press(KEY_C)
 	await draw()
 	expect(b.cockpit and not b.body.visible and b.seats.visible,"Innenkamera")
+	await pools()
+	await regenbilder()
+	await tonspuren()
+	await abschliessen()
 	print("Menüs ",checks," Prüfungen, ",failures," Fehler")
+	quit(0 if failures==0 else 1)
+
+func pools():
+	# Der Kanal, die beiden Brunnen und der Teich teilen sich eine Kamera.
+	var k=g.k
+	g.set_process(false)
+	g.set_physics_process(false)
+	k.set_detail(1)
+	var fountains=k.copies_by_name["fontaene"]
+	var pond=k.copies_by_name["parkteich"]
+	expect(fountains.size()==2 and pond.size()==1,"Getrennte Becken")
+	for index in [1,2,3]:
+		var expected=k.WATER_PLANES[index]
+		var transforms=pond if index==3 else fountains
+		var found=false
+		for tf in transforms:
+			if (tf.origin+Vector3.UP*(.2285 if index==3 else .489)).distance_to(expected)<.005:found=true
+		expect(found,"Wasserspiegel auf Modellhöhe "+str(index))
+	for index in [0,1,3,2,1]:
+		var aim=k.WATER_PLANES[index]
+		b.camera.look_at_from_position(aim+Vector3(-3.92,1.411,7.23),aim)
+		k.reflect_water(b.camera,.001)
+		await draw()
+		var marker=k.WATER_NAMES[index]
+		expect(k.active_water==index and k.showing,"Spiegelkamera "+str(index))
+		var height=k.reflection.global_position.y
+		expect(absf(height+b.camera.global_position.y-2.*aim.y)<.0001,"Spiegelebene "+str(index))
+		for mat in ["wasser","becken","teich"]:
+			var v=k.materials[mat].get_shader_parameter("real")
+			expect((v!=null and v>.5)==(mat==marker),"Nur ein Spiegelbild "+mat+" / "+marker)
+	k.set_detail(0)
+	k.reflect_water(b.camera,.01)
+	expect(not k.showing and k.active_water<0,"Spiegelung im Sparmodus aus")
+	k.set_detail(1)
+	b.camera.look_at_from_position(Vector3(9.,1.43,18.),Vector3(0.,2.,0.))
+	k.reflect_water(b.camera,.1)
+	expect(not k.showing,"Kamera in der Stadt deaktiviert")
+
+func regenbilder():
+	var k=g.k
+	var w=k.wetter
+	# Der Blick über die Allee enthält nassen Boden und Baumstämme.
+	b.camera.look_at_from_position(Vector3(29.,1.5,23.),Vector3(-25.,.48,18.))
+	expect(k.materials.rinde.get_shader_parameter("nassbild")==null,"Rinde verwendet kein Bild der eigenen Kamera")
+	for material in w.PUDDLES:
+		expect(k.materials[material].get_shader_parameter("nassbild")==w.glass.get_texture(),"Regenkamera auf "+material)
+	for level in [2,0,1]:
+		k.set_detail(level)
+		w.regen=true
+		w.apply()
+		w.run(b.camera,.32,false)
+		var active=level>0
+		expect((w.glass.render_target_update_mode==SubViewport.UPDATE_ONCE)==active,"Regenkamera auf Stufe "+str(level))
+		expect((k.materials.asphalt.get_shader_parameter("spiegel")>.5)==active,"Nasser Asphalt auf Stufe "+str(level))
+		await draw()
+		w.regen=false
+		w.apply()
+		expect(w.glass.render_target_update_mode==SubViewport.UPDATE_DISABLED and not w.showers.visible,"Regen abschalten")
+		await draw()
+
+func tonspuren():
+	var f=g.sound
+	expect(f.loops.size()==10,"Zahl der Dauerspuren")
+	if AudioServer.get_driver_name()=="Dummy" and Engine.get_write_movie_path().is_empty():
+		expect(f.quiet and not g.s.traffic.audible,"Stummer Testmodus")
+	expect(f.loops.all(func(t):return not t.playing),"Stille Spuren inaktiv")
+	# Lautstärke bleibt während dieser Prüfung auf dem Hauptbus stumm.
+	var level=f.volume
+	f.volume=.51
+	f.background.volume_db=-20.
+	f.rain.volume_db=-80.
+	f.mix_loops()
+	expect(f.background.playing and not f.rain.playing,"Nur die Stadt ist hörbar")
+	f.rain.volume_db=-47.
+	f.mix_loops()
+	expect(f.background.playing and f.rain.playing,"Regen einblenden")
+	f.rain.volume_db=-73.
+	f.mix_loops()
+	expect(f.rain.playing,"Leises Ausklingen")
+	f.rain.volume_db=-80.
+	f.mix_loops()
+	expect(f.background.playing and not f.rain.playing,"Regen beendet")
+	f.volume=0.
+	f.mix_loops()
+	expect(f.loops.all(func(t):return not t.playing),"Stummschalten gibt Spuren frei")
+	f.volume=level
+	await draw()
+
+func abschliessen():
+	# Mehr Aufgaben als gleichzeitig freie Hintergrundplätze einreihen.
+	var auftraege=[]
+	var jobs=clampi(OS.get_processor_count(),16,128)
+	var parallel=maxi(1,int(OS.get_processor_count()*.3))
+	for n in jobs:
+		auftraege.append(WorkerThreadPool.add_task(OS.delay_msec.bind(16)))
 	g.queue_free()
 	await process_frame
+	var rest=0
+	for id in auftraege:
+		if not WorkerThreadPool.is_task_completed(id):rest+=1
+	expect(rest<=parallel,"Keine lange Warteschlange beim Beenden")
+	var errors=0
+	for id in auftraege:
+		if WorkerThreadPool.wait_for_task_completion(id)!=OK:errors+=1
+	expect(errors==0,"Alle Hintergrundaufträge abschließen")
 	await process_frame
-	quit(0 if failures==0 else 1)

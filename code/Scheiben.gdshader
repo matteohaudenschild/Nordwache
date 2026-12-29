@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_never, specular_schlick_ggx;
+#include "res://code/Farbraum.gdshaderinc"
+#include "res://code/Stadtlicht.gdshaderinc"
 uniform sampler2D stadt: repeat_enable, filter_linear_mipmap;
 uniform sampler2D abend: repeat_enable, filter_linear_mipmap;
 uniform sampler2D taufilm:repeat_enable,filter_linear_mipmap;
@@ -33,12 +35,16 @@ void fragment(){
  if(spaet<.5)h=textureLod(stadt,p,.63).rgb;
  else h=textureLod(abend,p,.89).rgb*.58;
  vec3 light=sqrt(max(h,vec3(0.))/(2.27+h));
- ALBEDO=vec3(.023,.055,.064);
- EMISSION=(.51+.57*surf)*light*vec3(.694,.846,.927)*(.947-regen*.13);
+ vec4 street=strassenlicht(pos,rr,spaet,.472+.317*regen);
+ light=mix(light,street.rgb*(.43+.786*street.rgb),.938*street.a);
+ ALBEDO=vec3(.021,.048,.067);
+ EMISSION=(.698+.53*surf)*light*vec3(.694,.846,.927)*(.947-regen*.13);
  ROUGHNESS=.146;
  SPECULAR=.41;
  // Bei senkrechtem Blick bleibt die vordere Seitenscheibe klarer.
  float front_window=1.-smoothstep(.54,.91,local.z);
- float tint=.348-.112*front_window*(1.-.33*spaet);
+ float tint=.362-.122*front_window*(1.-.33*spaet);
  ALPHA=min(.971,tint+(.905-tint)*surf+regen*.034+beads*.284);
+ ALBEDO=nordfarbe(ALBEDO);
+ EMISSION=mix(nordfarbe(EMISSION),EMISSION,.115);
 }

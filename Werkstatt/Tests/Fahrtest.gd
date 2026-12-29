@@ -91,7 +91,7 @@ func go():
 	t.refresh(b.pos,true)
 	g.key_press(KEY_E)
 	check(t.active==lot,"Privat-Parkplatz")
-	check(b.driving and not lot.model.visible and not lot.far_model.visible,"Beide Detailstufen entfernt")
+	check(b.driving and not lot.model.visible and not lot.far_model.visible and not lot.far_model.get_meta("fern").is_visible_in_tree(),"Alle drei Detailstufen entfernt")
 	g.start(true)
 	update(1)
 	check(lot.model.visible and lot.far_model.visible and lot.model.position==lot.original.origin,"Neustart")
@@ -159,8 +159,8 @@ func go():
 		b.dynamic_boxes.pop_back()
 		g.key_press(KEY_E)
 		check(b.driving and t.active==c,"Herangewunken und eingestiegen "+str(i))
-		check(t.dismounted.size()==1,"Ausgestiegener Fahrer "+str(i))
-		if t.dismounted.size()==1:
+		check(t.dismounted.size()==1+int(c.guest_id>0),"Beide Türen frei "+str(i))
+		if not t.dismounted.is_empty():
 			var a=t.dismounted[0]
 			var start:Vector2=a.flat()
 			check(c.distance(start)>.3 and c.distance(start)<.95,"Start an der Tür "+str(i))

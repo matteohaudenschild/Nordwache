@@ -212,7 +212,7 @@ void flora(){
  }
  p.save(L"laub");
  Canvas q(256,256);
- for(int j=120;j>0;j--)q.ellipse(0x0c1724,128,128,j,j,int(1+7*pow((120-j)/120.f,1.1)));
+ for(int j=120;j>0;j--)q.ellipse(0x0d1013,128,128,j,j,int(1+6*pow((120-j)/120.f,1.1)));
  q.save(L"shade");
 }
 void kioske(){
@@ -295,11 +295,13 @@ void metall(){
 }
 #include "Kronen.hpp"
 #include "Spuren.hpp"
+#include "Optik.hpp"
 int main(){
  ULONG_PTR token;GdiplusStartupInput input;
  GdiplusStartup(&token,&input,nullptr);
  CLSIDFromString(L"{557cf406-1a04-11d3-9a73-0000f81ef32e}",&png);
  NasseStrasse::maps();
+ Leuchten::bake();
  // Gleiche Wortmarke auf Ladebild und Fahrzeugen.
  {
   Canvas boot(768,432);

@@ -5,9 +5,11 @@ const CANOPY=preload("res://code/Blaetter.gdshader")
 const FURNITURE=preload("res://code/Mobiliar.gdshader")
 const LIMITS={
 	"bankholz":62.,"stand":41.,"fahrrad":27.,"rennrad":24.,"roller":31.,"kuebel":47.,
-	"wacholder":48.,"busch":27.,"grashorst":22.,"gitter":17.,"eimer":37.,"leitkegel":46.,"pfahl":49.}
+	"wacholder":48.,"busch":27.,"grashorst":22.,"gitter":17.,"eimer":37.,"leitkegel":46.,"pfahl":49.,
+	"fontaene":74.,"parkteich":65.,"baumrost":27.6,"streu":16.,"unterholz":21.}
 var materials: Array[ShaderMaterial]=[]
 var crowns: Array=[]
+var long_rows: Dictionary={}
 var furniture: Array=[]
 # Silhouetten aus den Alpha-Masken aller acht Blickrichtungen pro Art.
 # Jede Zeile enthält die maximale halbe Breite beider Nachbarstreifen in
@@ -103,7 +105,6 @@ func setup(k)->bool:
 	return true
 
 func avenue(k,rows:Array,kind:String):
-	var grouped={}
 	for tf in rows:
 		var p=tf.origin
 		var variant=abs(int(round(p.x*23.+p.z*6.)))
@@ -114,19 +115,29 @@ func avenue(k,rows:Array,kind:String):
 		tree.custom_aabb=AABB(Vector3(-4.9,-.35,-4.9),Vector3(9.8,11.98,9.8))
 		tree.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		crowns.append(tree)
-		if not id in grouped:grouped[id]=[]
-		grouped[id].append(tf)
-	for id in grouped:
-		k.batch(id+"_silhouette",grouped[id],0.,191.,false)
-		k.groups.back().layers=2
-		k.groups.back().extra_cull_margin=6.
+		var sector=Vector2i(floori((p.x+50.)/100.),floori((p.z+30.)/100.))
+		if sector not in long_rows:long_rows[sector]={}
+		var species=long_rows[sector]
+		if id not in species:species[id]=[]
+		species[id].append(tf)
+
+func finish_avenues(k):
+	# Der Kronenshader blendet pro Baum aus. Große Gruppen sparen Aufrufe,
+	# ohne einen ganzen Straßenzug an der Gruppengrenze verschwinden zu lassen.
+	for sector in long_rows:
+		var species=long_rows[sector]
+		for id in species:
+			k.batch(id+"_silhouette",species[id],0.,0.,false)
+			k.groups.back().layers=2
+			k.groups.back().extra_cull_margin=6.
+	long_rows.clear()
 
 func scatter(k,key:String,rows:Array):
-	if key in ["fahrrad","rennrad","roller","eimer","wacholder","kuebel","bankholz"]:
+	if key in ["fahrrad","rennrad","roller","eimer","wacholder","kuebel","bankholz","fontaene","parkteich"]:
 		for tf in rows:
 			var shape=k.put(key)
 			shape.transform=tf
-			var cast=not (key in ["wacholder","fahrrad","rennrad"])
+			var cast=not (key in ["wacholder","fahrrad","rennrad","fontaene","parkteich"])
 			if not cast:shape.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			furniture.append([shape,LIMITS[key]])
 	else:

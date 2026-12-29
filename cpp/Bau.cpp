@@ -4,6 +4,7 @@
 #include "Moebel.hpp"
 #include "Fernsicht.hpp"
 #include "Lichtplan.hpp"
+#include "Fernwagen.hpp"
 #include "Belag.hpp"
 #include "Personen.hpp"
 #include "Ausruestung.hpp"
@@ -20,11 +21,13 @@ int main(){
  panel({7,.052,2.28},X*11.6,-Z*8.01,C(.98,.65,.31,.288),"lichtkegel");
  panel({17.74,.055,12.22},X*9.19,-Z*9.85,C(.87,.75,.43,.215),"lichtkegel");
  panel({1.54f,1.29f,12.521f},X*5.1,Y*3.67,C(.99,.74,.36,.19),"lichtkegel");
+ Stadtgruen::build();
  Moebel::build();
  Lichtplan::build();
  Belag::bake();
  Raumlicht::compute();
  Fernsicht::build();
+ Fernwagen::build();
  saveWorld("art/stadt.nord");
  Klang::clips();
 }

@@ -18,12 +18,16 @@ class Wagen:
 	var axis:=Vector2.RIGHT
 	var key:=""
 	var detail:=false
+	var full:=false
+	var distant:=false
 	var wheels=[]
 	var roll:=0.
 	var width:=.89
 	var extent:=2.05
 	var radii:=Vector2.ZERO
 	var driver
+	var passenger
+	var guest_id:=0
 	var npc_id:=1
 	var far_model
 	var original:=Transform3D.IDENTITY
@@ -42,6 +46,8 @@ class Wagen:
 	var interrupted:=false
 	var mass:=1300.
 	var moment:=1.6
+	var slide_origin:=Vector2.ZERO
+	var slide_yaw:=0.
 	var last_pos:=Vector2.ZERO
 	var last_yaw:=0.
 	var yaw:=0.
@@ -55,7 +61,9 @@ class Wagen:
 		finish=k.flotte.paint(serial,key)
 		model.set_surface_override_material(0,finish.body if stationary or detail else finish.far)
 		if not stationary:front_lights=k.flotte.lamps(model,key)
-		if far_model:far_model.set_surface_override_material(0,finish.far)
+		if far_model:
+			far_model.set_surface_override_material(0,finish.far)
+			far_model.get_meta("fern").set_surface_override_material(0,finish.far)
 		if finish.far and model.has_meta("spiegelbild"):
 			model.get_meta("spiegelbild").set_surface_override_material(0,finish.far)
 		if key!="dienst":
@@ -85,6 +93,8 @@ class Wagen:
 		braking=false
 	func occupied()->bool:
 		return not stationary and not taken and (not driver or not driver.dead)
+	func injured()->bool:
+		return (driver and driver.vitality<100.) or (passenger and passenger.vitality<100.)
 	func stopped()->bool:
 		return (stationary or speed<.58) and drift.is_zero_approx() and spin==0.
 	func distance(p:Vector2)->float:
@@ -113,6 +123,10 @@ var service
 var active
 var bins={}
 var nearby=[]
+var close_lots={}
+var spare_wheels=[]
+var check_lots:=Vector2(1.e7,1.e7)
+var last_detail:=-1
 var dismounted=[]
 var footpaths={}
 var contact=preload("res://code/Kontakt.gd").new()
@@ -129,6 +143,7 @@ var b
 var k
 var enabled:=false
 var sound:AudioStreamPlayer3D
+var audible:=preload("res://code/Funk.gd").has_output()
 var nearest:=INF
 var stop_lines={}
 func add_crossings(paths:Array):
@@ -259,6 +274,9 @@ func path(x0:float,z0:float,x1:float,z1:float,n:int,speed:float,phase:float,reve
 		item.key=str((cars.size()+int(i/2.))%5)
 		item.serial=cars.size()
 		item.npc_id=1+((cars.size()*7+4)%5)
+		# Auf verschiedenen Strecken sitzt gelegentlich eine zweite Person
+		# neben dem Fahrer. Die Belegung bleibt bis zum Schichtende gleich.
+		if (item.serial*7+4)%13<5:item.guest_id=1+(item.npc_id+1+item.serial%3)%5
 		item.bounds()
 		item.model=k.put("parkauto"+item.key,Vector3.ZERO,0.,self)
 		item.model.layers=1
@@ -288,6 +306,8 @@ func park_car(model,far,key:String):
 
 func reset():
 	contact.reset()
+	for item in close_lots.keys():rest_lot(item)
+	check_lots=Vector2(1.e7,1.e7)
 	if delivery:
 		delivery.reset_motion()
 		delivery.model.visible=false
@@ -335,6 +355,7 @@ func reset():
 		car.roll=0.
 		car.steering=0.
 		if car.driver:car.driver.reset()
+		if car.passenger:car.passenger.reset()
 		sample(car)
 		car.last_pos=car.pos
 		car.last_yaw=car.yaw
@@ -370,6 +391,47 @@ func rebuild():
 		if not tile in bins:bins[tile]=[]
 		bins[tile].append(car)
 
+# Nur die nächsten Stellplätze benötigen getrennte Radmodelle. Beim Weitergehen
+# wird derselbe Radsatz an einem anderen Fahrzeug wiederverwendet.
+func rest_lot(item):
+	for m in close_lots[item]:m.visible=false
+	spare_wheels.append(close_lots[item])
+	close_lots.erase(item)
+	item.model.mesh=k.meshes["parknah"+item.key]
+	item.model.set_surface_override_material(0,item.finish.body)
+
+func approach_lots(player:Vector2):
+	check_lots=player
+	last_detail=k.detail_level
+	var limit:float=[4.81,7.83,13.41][last_detail]
+	for item in close_lots.keys():
+		if item==active or player.distance_squared_to(item.pos)>(limit+1.29)*(limit+1.29):
+			rest_lot(item)
+	for item in nearby:
+		if item==active or item.key=="dienst" or item in close_lots:continue
+		if player.distance_squared_to(item.pos)>limit*limit:continue
+		var hubs=k.flotte.hubs[item.key]
+		var mesh=k.meshes["rad"+item.key]
+		var set_wheels:Array=[]
+		if not spare_wheels.is_empty():set_wheels=spare_wheels.pop_back()
+		else:
+			for i in 4:
+				var tire=MeshInstance3D.new()
+				tire.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				set_wheels.append(tire)
+		for j in 4:
+			var wheel=set_wheels[j]
+			if not wheel.get_parent():item.model.add_child(wheel)
+			elif wheel.get_parent()!=item.model:wheel.reparent(item.model,false)
+			wheel.layers=item.model.layers
+			wheel.mesh=mesh
+			wheel.position=hubs[j]
+			wheel.rotation=Vector3(0.,PI if j<2 else 0.,0.)
+			wheel.visible=true
+		close_lots[item]=set_wheels
+		item.model.mesh=k.meshes["verkehr"+item.key]
+		item.model.set_surface_override_material(0,item.finish.body)
+
 func refresh(player:Vector2,force:=false):
 	var tile=Vector2i((player/CELL).floor())
 	if previous_tile!=tile or force:
@@ -378,6 +440,8 @@ func refresh(player:Vector2,force:=false):
 		for y in range(tile.y-1,tile.y+2):
 			for x in range(tile.x-1,tile.x+2):
 				nearby.append_array(bins.get(Vector2i(x,y),[]))
+	if force or last_detail!=k.detail_level or check_lots.distance_squared_to(player)>.85:
+		approach_lots(player)
 	b.street_cars.clear()
 	if delivery and delivery!=active and delivery.model.visible and delivery.pos.distance_squared_to(player)<256.:
 		b.street_cars.append(delivery)
@@ -449,10 +513,10 @@ func message(car)->String:
 	if not b.free_mode and car!=selection:return desc+" übernehmen  ·  Freies Spiel"
 	return "In den "+desc+" steigen" if car.key!="2" else "In die Limousine steigen"
 
-func dismount(car):
-	if not car.driver:return
-	car.driver.visible=false
-	if car.driver.dead:return
+func dismount(car,person):
+	if not person:return
+	person.visible=false
+	if person.dead:return
 	# Start an der Tür. Bis zum Gehweg muss die ganze Strecke begehbar sein.
 	var p:Vector2=car.pos
 	var end:Vector2=p
@@ -463,12 +527,20 @@ func dismount(car):
 			var entry:Vector2=car.pos+dir*(car.width+.517)+car.axis*off
 			var target:Vector2=entry
 			if not b.space(entry,.297):continue
+			var occupied:=false
+			for other in dismounted:
+				if other.flat().distance_squared_to(entry)<.392:
+					occupied=true
+					break
+			if occupied:continue
 			for i in range(1,28):
 				var point=entry+dir*(i*.276)
 				if not b.space(point,.296):break
 				target=point
 				if not b.road(point,-.46):break
-			var weight=entry.distance_to(target)+(.3 if side==1. else 0.)
+			var weight=entry.distance_to(target)+(.32 if (side<0.)==person.passenger else 0.)
+			for other in dismounted:
+				if footpaths.get(other,other.flat()).distance_squared_to(target)<.504:weight+=4.
 			if b.road(target,-.12):weight+=16.-1.64*entry.distance_to(target)
 			if weight<best:
 				best=weight
@@ -477,10 +549,10 @@ func dismount(car):
 	if best<INF:
 		var a=preload("res://code/Figur.gd").new()
 		add_child(a)
-		a.build(k,car.npc_id,p,atan2(p.x-car.pos.x,p.y-car.pos.y))
+		a.build(k,person.signed_id,p,atan2(p.x-car.pos.x,p.y-car.pos.y))
 		if end.distance_to(p)>.16:footpaths[a]=end
 		a.lod(b.where())
-		a.vitality=car.driver.vitality
+		a.vitality=person.vitality
 		service.population.append(a)
 		dismounted.append(a)
 
@@ -503,13 +575,14 @@ func step_away(a,player:Vector2,dt:float):
 
 func switch_to(next)->bool:
 	if not next:return false
-	if next==active:return true
+	if next==active:return active.stopped()
 	if not next.stopped() or (not next.stationary and next.distance(b.pos)>1.47):
 		next.yielding=14.
 		return false
 	if not next.stationary:
 		junctions.release(next)
-		dismount(next)
+		dismount(next,next.driver)
+		dismount(next,next.passenger)
 	active.align(b.car_pos,b.car_angle)
 	active.stationary=true
 	active.taken=true
@@ -520,6 +593,7 @@ func switch_to(next)->bool:
 	active.finish.state(false,false,false,0,false)
 	if active.front_lights:active.front_lights.visible=false
 	if active.driver:active.driver.visible=false
+	if active.passenger:active.passenger.visible=false
 	swapped.emit(active,next)
 	active=next
 	active.stationary=true
@@ -546,19 +620,28 @@ func limit(car,obstacle:Vector2,extra:float,side:float)->float:
 func detail_for(car,d:float,dt:float):
 	var reach=[25.,35.,54.][k.detail_level]
 	var close=d<reach*reach*(1.17 if car.detail else .92)
-	if close!=car.detail:
+	var full_reach:float=[5.86,9.54,16.19][k.detail_level]
+	var full=close and d<full_reach*full_reach*(1.234 if car.full else .94)
+	var outer=k.PROFILE_FROM[k.detail_level]
+	var distant=not close and d>outer*outer*(.947 if car.distant else 1.055)
+	if close!=car.detail or distant!=car.distant or full!=car.full:
+		car.full=full
+		car.distant=distant
 		car.detail=close
 		if close and car.wheels.is_empty():
 			for center in k.flotte.hubs[car.key]:
 				var wheel=k.put("rad"+car.key,center,PI if center.x<0. else 0.,car.model)
 				wheel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				car.wheels.append(wheel)
-		for m in car.wheels:m.visible=close
-		car.model.mesh=k.meshes[("verkehr" if close else "parkauto")+car.key]
+		for m in car.wheels:
+			m.visible=close
+			if close:m.mesh=k.meshes[("rad" if full else "rollen")+car.key]
+		var shape=("verkehr" if full else "kolonne") if close else ("profil" if distant else "parkauto")
+		car.model.mesh=k.meshes[shape+car.key]
 		car.model.set_surface_override_material(0,car.finish.body if close else car.finish.far)
 	if close:
 		var side=car.indication if not car.stationary else 0
-		if car.yielding>.1 or car.collision_hold>.1 or car.interrupted or car.driver and car.driver.dead:side=2
+		if car.yielding>.1 or car.collision_hold>.1 or car.interrupted or car.injured():side=2
 		car.finish.state(not car.stationary,(k.night>.3 or k.wetter.regen) and not car.stationary,car.braking and not car.stationary,side,false)
 		var r:float=k.flotte.hubs[car.key][0].y
 		car.roll=wrapf(car.roll-dt*(car.speed+car.drift.dot(car.axis))/r,-PI,PI)
@@ -570,8 +653,17 @@ func detail_for(car,d:float,dt:float):
 			car.model.add_child(car.driver)
 			car.driver.create(k,car.npc_id)
 			car.driver.place(car.key)
-		if car.driver and not car.stationary:car.driver.tick(dt,d,car.steering*2.,car.speed,.057*car.steering*car.speed*car.speed)
+		if not car.stationary and car.guest_id>0 and not car.passenger:
+			car.passenger=PERSON.new()
+			car.model.add_child(car.passenger)
+			car.passenger.create(k,car.guest_id,false,true)
+			car.passenger.place(car.key)
+		if not car.stationary:
+			var across:float=.057*car.steering*car.speed*car.speed
+			if car.driver:car.driver.tick(dt,d,car.steering*2.,car.speed,across)
+			if car.passenger:car.passenger.tick(dt,d,0.,car.speed,across)
 	if car.driver:car.driver.visible=close and not car.stationary
+	if car.passenger:car.passenger.visible=close and not car.stationary
 	if car.front_lights:car.front_lights.visible=(k.night>.24 or k.wetter.regen) and not car.stationary
 
 func simulate(car,d:float,dt:float):
@@ -584,7 +676,7 @@ func simulate(car,d:float,dt:float):
 		if d<630.:car.speed=0.
 		return
 	var request:float=lights.speed_limit(car,car.requested,k.wetter.regen)
-	if car.yielding>.0 or car.collision_hold>.0 or (car.driver and (car.driver.dead or car.driver.vitality<100.)):request=0.
+	if car.yielding>.0 or car.collision_hold>.0 or car.injured():request=0.
 	var leader=cars[car.leader]
 	if not leader.stationary:
 		var forward_gap=fposmod(leader.at-car.at,car.length)
@@ -629,7 +721,10 @@ func simulate(car,d:float,dt:float):
 	sample(car)
 
 func run(dt:float):
-	if not b.driving:contact.step(b,dt)
+	if not b.driving and not contact.loose.is_empty():
+		contact.begin_tick()
+		var slices=clampi(ceili(dt*119.99),1,12)
+		for j in slices:contact.step(b,dt/slices)
 	var player:Vector2=b.where()
 	if b.driver:
 		b.driver.visible=b.driving and not b.cockpit
@@ -682,7 +777,7 @@ func run(dt:float):
 			car.model.position.y=car.suspension
 			car.model.rotation.z=car.lean
 	refresh(player)
-	if local!=null and nearest<1546. and DisplayServer.get_name()!="headless":
+	if local!=null and nearest<1546. and audible:
 		sound.global_position=b.xyz(local.pos,.394)
 		sound.pitch_scale=.738+local.speed*.0836
 		sound.volume_db=-24.5+minf(local.speed,8.2)
@@ -691,9 +786,20 @@ func run(dt:float):
 
 func render_frame(t:float):
 	if not enabled:return
+	# Beim Stoß zwischen dem Beginn und dem Ende des gesamten Physikschritts
+	# interpolieren. Ein einzelner Teilschritt wäre nur halb so lang.
+	for car in contact.loose:
+		if car==active or not car.model.visible:continue
+		car.model.position=b.xyz(car.slide_origin.lerp(car.pos,t),car.suspension)
+		car.model.rotation.y=lerp_angle(car.slide_yaw,car.yaw,t)
+		if car.far_model:car.far_model.transform=car.model.transform
 	for car in cars:
 		if car==active or not car.model.visible or car.stationary or car.interrupted:continue
 		var delta:float=car.lag-(1.-t)*interval
+		if car.detail and car.speed>.02:
+			var radius:float=k.flotte.hubs[car.key][0].y
+			var spin=car.roll-car.speed*delta/radius
+			for i in car.wheels.size():car.wheels[i].rotation.x=spin*(-1. if i<2 else 1.)
 		if delta>.0:
 			# Bis zu 50 ms entlang des letzten Tangentenvektors fortschreiben.
 			car.model.position=b.xyz(car.pos+car.axis*car.speed*delta,car.suspension)

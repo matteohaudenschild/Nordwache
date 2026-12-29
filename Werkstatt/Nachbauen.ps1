@@ -44,20 +44,23 @@ foreach ($model in $models) {
     $tasks = @($key)
     if ($key -in 'hatchback_0','estate-car_0','suv_0','delivery-van_0') {
         $tasks = @(($key -replace '_0$','_1'))
-        if ($key -ceq 'hatchback_0') { $tasks += $key }
+        $tasks += $key
     }
+    # Die ungekürzte Limousine der Stufe 1 hat bereits rund 60.000 Dreiecke.
+    # Sie wird intern als Nahmodell verwendet, dazu kommt die vereinfachte Stufe.
+    if ($key -ceq 'family-sedan_1') { $tasks += 'family-sedan_0' }
     foreach ($id in $tasks) {
         $output = Join-Path $packs ($id+'.glb')
         $options = @('-i',$inputFile,'-o',$output,'-noq','-kn','-km','-ke')
-        if ($id -ne $key) { $options += @('-si','0.35','-se','0.003','-slb') }
-        if ($key -ceq 'family-sedan_1') { $options += @('-si','0.24','-se','0.003','-slb') }
+        if ($id -ne $key -and $id -cne 'family-sedan_0') { $options += @('-si','0.35','-se','0.003','-slb') }
+        if ($id -ceq 'family-sedan_1') { $options += @('-si','0.24','-se','0.003','-slb') }
         & $Gltfpack @options
         if ($LASTEXITCODE) { throw "gltfpack konnte $id nicht erstellen." }
     }
 }
 & $Node (Join-Path $PSScriptRoot 'Karten.cjs') $workspace
 if ($LASTEXITCODE) { throw 'Die Bilddaten konnten nicht entpackt werden.' }
-foreach ($file in 'folierung.png','kenn.png') { Copy-Item -LiteralPath (Join-Path "$project\art" $file) -Destination $art -Force }
+foreach ($file in 'folierung.png','kenn.png','lenker.png','einsaetze.png') { Copy-Item -LiteralPath (Join-Path "$project\art" $file) -Destination $art -Force }
 Copy-Item -LiteralPath (Join-Path $workspace 'Bauformen\hatchback_0_1.png') -Destination "$art\reifen_normal.png" -Force
 foreach ($script in 'Fahrzeuge.py','Kiez.py') {
     & $Blender --background --factory-startup --disable-autoexec --threads 3 --python-exit-code 1 --python (Join-Path $PSScriptRoot $script) -- $workspace $stage

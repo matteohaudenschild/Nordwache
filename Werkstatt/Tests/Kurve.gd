@@ -26,15 +26,6 @@ func advance(n:int,wish:Vector2,rate:float):
 	b.commands=wish
 	for j in n:
 		b.step(1./rate)
-func braking(wet:bool,rate:float)->float:
-	var initial=Vector2(4.,20.85)
-	stage(initial,-PI*.5,13.89,wet)
-	b.handbrake=true
-	advance(int(rate*2.7),Vector2.ZERO,rate)
-	check(absf(b.speed)<.10,"Bremsung")
-	var dist=initial.distance_to(b.car_pos)
-	print("Bremsweg 50 km/h ",rate," Hz ",dist," m ",wet)
-	return dist
 func go():
 	var scr=load("res://code/Spiel.gd")
 	if scr==null or not scr.can_instantiate():

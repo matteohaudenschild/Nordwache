@@ -124,23 +124,7 @@ func _ready():
 	s.checkpoint.connect(save_current)
 	load_settings()
 	read_game()
-	if boot:
-		# Zuerst eine echte Innenansicht mit Rückspiegel und Regentropfen rendern.
-		# Die erste Türöffnung kann dann auf die fertigen Grafikprogramme zugreifen.
-		var old_rain=k.wetter.regen
-		k.wetter.regen=true
-		b.lights=true
-		b.enter()
-		b.update_visuals()
-		navigator.refresh(0.)
-		await boot.advance(2)
-		k.wetter.regen=old_rain
-		b.reset()
-		b.torch_on=true
-		b.update_visuals()
-		handset.position=Vector3(.289,-.281,-.378)
-		handset.visible=true
-		await boot.advance(3)
+	if boot:await prepare_views(boot)
 	menu()
 	if boot:
 		await get_tree().process_frame
@@ -151,6 +135,77 @@ func _ready():
 	print("Sicherheit Nord Simulator "+version+" | Spielwelt bereit")
 	if OS.get_cmdline_user_args().has("--selbsttest"):
 		call_deferred("run_test")
+
+# Auf dem Ladebildschirm werden die tatsächlich benötigten Lichtvarianten
+# erzeugt. Die Schicht läuft erst nach der Auswahl im Menü. Kein Verkehrston,
+# keine Testeingaben und kein Zugriff auf den Speicherstand.
+func prepare_views(boot):
+	var old_rain=k.wetter.regen
+	var traffic=s.traffic
+	var sample_car=null
+	for item in traffic.cars:
+		if item.guest_id>0:
+			sample_car=item
+			break
+	k.wetter.regen=false
+	k.set_time(0.)
+	b.lights=false
+	b.car_pos=Vector2(-10.2,22.72)
+	b.car_angle=-PI*.5
+	b.enter()
+	traffic.visible=true
+	traffic.refresh(b.car_pos,true)
+	if sample_car:
+		sample_car.model.visible=true
+		sample_car.model.position=b.xyz(b.car_pos+Vector2(6.65,-3.44))
+		sample_car.model.rotation.y=PI*.5
+		traffic.detail_for(sample_car,10.,0.)
+	navigator.refresh(0.)
+	await boot.advance(2)
+	k.wetter.regen=true
+	k.set_time(1.)
+	b.lights=true
+	b.update_visuals()
+	b.update_view(0.)
+	if sample_car:traffic.detail_for(sample_car,10.,.04)
+	k.wetter.run(b.camera,.2,true)
+	await boot.advance(3)
+	b.cockpit=false
+	b.driver.visible=true
+	b.driver.tick(.015,9.,0.,0.,0.)
+	b.update_visuals()
+	b.update_view(0.)
+	k.wetter.run(b.camera,.2,false)
+	await boot.advance(4)
+	if sample_car:
+		traffic.detail_for(sample_car,16000.,0.)
+		sample_car.model.visible=false
+	traffic.visible=false
+	b.driver.visible=false
+	b.reset()
+	k.wetter.run(b.camera,.2,false)
+	await boot.advance(5)
+	# Die dynamischen Becken existieren nur in Parknähe. Alle drei Arten
+	# von Wasser einmal zeichnen, bevor die Spieler die Straße betreten.
+	k.wetter.regen=false
+	k.set_time(0.)
+	b.camera.fov=86.
+	b.camera.look_at_from_position(Vector3(-28.,2.51,-124.),Vector3(-36.,.58,-154.))
+	k.reflect_water(b.camera,.2)
+	await boot.advance(6)
+	b.camera.look_at_from_position(Vector3(29.,2.23,116.),Vector3(-9.,-.11,137.))
+	k.reflect_water(b.camera,.2)
+	await boot.advance(7)
+	k.wetter.regen=old_rain
+	k.set_time(float(day))
+	k.wetter.timer=0.
+	b.reset()
+	b.torch_on=true
+	b.update_visuals()
+	handset.position=Vector3(.289,-.281,-.378)
+	handset.visible=true
+	k.reflect_water(b.camera,.2)
+	await boot.advance(8)
 
 func load_settings():
 	var cfg:=ConfigFile.new()
@@ -300,6 +355,18 @@ func _notification(what):
 		quit_game()
 	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not test_only and display_mode=="spiel":
 		screen("pause")
+
+# Godot 4.7.2 kann beim Schließen warten, wenn noch mehrere langsame
+# Hintergrundaufträge anstehen (godotengine/godot#126038). Der Marker
+# kommt in dieselbe Warteschlange wie die ausstehenden Grafikaufträge.
+# Er wartet nur auf Arbeit, die tatsächlich vor ihm eingereiht wurde.
+static func schlussmarke() -> void:
+	pass
+
+func _exit_tree():
+	if DisplayServer.get_name()!="headless":RenderingServer.force_sync()
+	var ende:=WorkerThreadPool.add_task(schlussmarke,false,"Spielwelt schließen")
+	WorkerThreadPool.wait_for_task_completion(ende)
 
 func quit_game():
 	if not live:return

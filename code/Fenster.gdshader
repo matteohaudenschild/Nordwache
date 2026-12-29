@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
+#include "res://code/Farbraum.gdshaderinc"
 uniform sampler2D stadt : repeat_enable, filter_linear_mipmap;
 uniform sampler2D abend : repeat_enable, filter_linear_mipmap;
 uniform float spaet=0.;
@@ -66,4 +67,6 @@ void fragment(){
  EMISSION=(glas*.721+licht)*(1.-frame);
  ROUGHNESS=.318;
  SPECULAR=.319;
+ ALBEDO=nordfarbe(ALBEDO);
+ EMISSION=nordfarbe(EMISSION);
 }

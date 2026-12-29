@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_back;
+#include "res://code/Farbraum.gdshaderinc"
 uniform float spaet=0.;
 uniform vec3 sonnenseite=vec3(-.6,.72,.3);
 uniform float regen=0.;
@@ -18,4 +19,5 @@ void vertex(){
   tint+=spaet*vec3(.255,.138,.049)*step(.3,fract(UV.x*91.7+.033*wp.y));
  }
 }
-void fragment(){ALBEDO=tint;}
+void fragment(){ALBEDO=tint; ALBEDO=nordfarbe(ALBEDO);
+}

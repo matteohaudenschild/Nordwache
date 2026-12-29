@@ -1,5 +1,6 @@
 #pragma once
 #include "Geometrie.hpp"
+#include "Stadtgruen.hpp"
 // Mehrstufiges Astwerk. Die Blattfächer werden über die Kronennormalen beleuchtet.
 void facher(V p,V h,V v,C col,V outward,float factor){
  auto &s=(*mesh)["laub"];int idx=(int)s.verts.size();
@@ -21,13 +22,13 @@ void bough(V p,float size,C color,int detail){
   facher(mid,h*size*2.25f,(Y+f*randomf(-1,1)).unit()*size*2.37f,color,f+Y*y,1.);
  }
 }
-void tree(float x,float z,float h,int seed=0,bool far=false){
+void tree(float x,float z,float h,int seed=0,bool far=false,bool lawn=false){
  float s=h*.096f;
  if(!far){
   spot(x,z,6*s,5.74*s,.62,.03);
   spot(x,z,1.81*s,1.77*s,.8,.034);
   block(x,z,.525*s,.525*s);
-  floorAt(x,z,1.32*s,1.32*s,0x806848,"kies",1.3,.019);
+  Stadtgruen::lineTree(x,z,s,lawn);
  }
  float spread=randomf(.8,1.07)*s;
  place(seed%5?"baum":"linde",{x,.006,z},randomf(0,tau),{spread,s,spread});

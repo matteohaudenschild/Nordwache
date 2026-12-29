@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
+#include "res://code/Farbraum.gdshaderinc"
 uniform sampler2D bild:source_color,repeat_disable,filter_linear_mipmap_anisotropic;
 uniform float tempo=0.;
 uniform float anzeige=0.;
@@ -9,9 +10,9 @@ uniform bool bord=false;
 uniform bool licht=false;
 uniform bool navigation=false;
 uniform bool dienst=true;
-uniform sampler2D karte:repeat_disable,filter_linear;
+uniform sampler2D karte:source_color,repeat_disable,filter_linear;
 uniform bool zurueck=false;
-uniform sampler2D rueckbild:repeat_disable,filter_linear;
+uniform sampler2D rueckbild:source_color,repeat_disable,filter_linear;
 uniform vec3 abstand=vec3(5.);
 uniform float lenkung=0.;
 uniform vec3 abmessungen=vec3(.886,2.54,.785);
@@ -100,5 +101,5 @@ void fragment(){
  }
  vec3 e=normalize(VIEW);
  float reflection=smoothstep(.21,.64,reflect(-e,NORMAL).x);
- ALBEDO=mix(pix*(bord?.893:1.074),pix*.86,spaet)+vec3(.038,.062,.093)*(.16+.39*reflection);
+ ALBEDO=mix(pix*(bord?.893:1.074),pix*.86,spaet)+nordfarbe(vec3(.038,.062,.093))*(.16+.39*reflection);
 }

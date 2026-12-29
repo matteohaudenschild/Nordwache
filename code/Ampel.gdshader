@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
+#include "res://code/Farbraum.gdshaderinc"
 uniform float sekunde=0.;
 varying vec3 farbton;
 varying float ein;
@@ -18,4 +19,5 @@ void fragment(){
  vec3 reflektor=vec3(.086,.119,.133)+farbton*.056+.071*max(0.,-uv.y);
  vec3 an=farbton*(.972+.116*punkt)+vec3(.51,.43,.325)*kern*kern;
  ALBEDO=mix(mix(reflektor,an,ein),vec3(.076,.097,.097),mische);
+ ALBEDO=nordfarbe(ALBEDO);
 }

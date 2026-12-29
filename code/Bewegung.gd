@@ -30,6 +30,18 @@ var chase_dist:=5.82
 var chase_angle:=-PI*.5
 var previous_bob:=0.
 var graphics_track:=false
+# Die Physik läuft unabhängig von der Monitorfrequenz. Diese Werte stammen
+# alle aus demselben vorigen Zustand, einschließlich der Innenansicht.
+var previous_chase:=0.
+var previous_range:=0.
+var previous_tilt:=Vector3.ZERO
+var previous_nudge:=Vector2.ZERO
+var previous_kick:=0.
+var previous_lock:=0.
+var previous_wipe:=0.
+var previous_spin:=PackedFloat32Array([0.,0.,0.,0.])
+var previous_lift:=PackedFloat32Array([0.,0.,0.,0.])
+var previous_needles:=Vector2.ZERO
 const TRANSFER:=.394
 var transfer:=0.
 var door_side:=-1.
@@ -246,7 +258,7 @@ func build(world):
 		blade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wipers.append(blade)
 	k.cabin_shadows(car)
-	exterior_shadow=k.shadow_shape(car,"parkauto0")
+	exterior_shadow=k.car_shadow(car,"0")
 	add_mirrors()
 	car.add_child(beams)
 	beams.position=Vector3(0,.68,-2.16)
@@ -291,7 +303,7 @@ func select_car(key:String):
 	body.mesh=k.meshes["wagen" if key=="dienst" else "verkehr"+key]
 	body.name="wagen" if key=="dienst" else "zivil"
 	lamp_halos.mesh=k.flotte.glare(key)
-	exterior_shadow.mesh=k.meshes["parkauto"+("0" if key=="dienst" else key)]
+	exterior_shadow.mesh=k.meshes["profil"+("0" if key=="dienst" else key)]
 	for i in wheels.size():
 		wheels[i].position=anchors[i]
 		wheels[i].mesh=k.meshes["rad" if key=="dienst" else "rad"+key]
@@ -395,6 +407,18 @@ func clearance(p:Vector2,a:float) -> bool:
 	return space(p,VEHICLE_RADIUS,true) and space(p+offset,VEHICLE_RADIUS,true) and space(p-offset,VEHICLE_RADIUS,true)
 
 func step(dt:float):
+	if driving:
+		previous_chase=chase_angle
+		previous_range=chase_dist
+		previous_tilt=Vector3(motor.pitch,motor.heave,motor.roll)
+		previous_nudge=motor.nudge
+		previous_kick=motor.kick
+		previous_lock=motor.lock
+		previous_wipe=sweep
+		previous_needles=Vector2(motor.rpm,speed)
+		for i in 4:
+			previous_spin[i]=motor.spin[i]
+			previous_lift[i]=motor.lift[i]
 	previous_pos=pos
 	transfer=maxf(0.,transfer-dt)
 	previous_height=altitude-landing
@@ -501,7 +525,10 @@ func enter(settle:=false):
 	update_view(0.)
 
 func leave(settle:=false) -> String:
-	if absf(speed)>.52 or absf(motor.lateral)>.65:return "Bitte erst anhalten. Halte die Leertaste zum Bremsen."
+	if absf(speed)>.52 or absf(motor.lateral)>.65:
+		if absf(speed)<=.52:return "Bitte warten, bis der Wagen nicht mehr rutscht."
+		var pedal=("LT" if pad.preferred else "S") if speed>0. else ("RT" if pad.preferred else "W")
+		return "Erst anhalten. Mit "+pedal+" bis zum Stillstand bremsen."
 	var h:=right(car_angle)
 	for side in [-1.,1.]:
 		for off in [0.,-.75,.7]:
@@ -596,6 +623,27 @@ func update_visuals():
 		wheel.position.y=motor.axle_height[i]+motor.lift[i]
 		wheel.visible=not inside
 
+func interpolate_car(t:float,tilt:Vector3):
+	body_shell.rotation=Vector3(tilt.x,0.,tilt.z)
+	body_shell.position.y=tilt.y
+	var turn=lerpf(previous_lock,motor.lock,t)
+	if cockpit:
+		hold(-turn*3.93)
+		needles[0].rotation.z=2.095-lerpf(previous_needles.x,motor.rpm,t)*.00052375
+		needles[1].rotation.z=2.095-absf(lerpf(previous_needles.y,speed,t))*.07542
+		if sweep!=previous_wipe:
+			var phase=fposmod(lerp_angle(previous_wipe*TAU,sweep*TAU,t)/TAU,1.)
+			var angle=.021+1.515*(.5-.5*cos(TAU*phase))
+			for blade in wipers:blade.basis=wiper_base*Basis(Vector3.BACK,angle)
+			k.materials.tropfen.set_shader_parameter("hub",phase)
+			last_drop=phase
+	else:
+		for i in wheels.size():
+			var wheel=wheels[i]
+			wheel.rotation.y=(PI if i<2 else 0.)+motor.wheel_yaw(i,turn)
+			wheel.rotation.x=lerp_angle(previous_spin[i],motor.spin[i],t)*(-1 if i<2 else 1)
+			wheel.position.y=motor.axle_height[i]+lerpf(previous_lift[i],motor.lift[i],t)
+
 func update_view(dt:float,alpha:=1.):
 	if dt==0.:
 		graphics_track=false
@@ -607,7 +655,11 @@ func update_view(dt:float,alpha:=1.):
 	var feet=previous_pos.lerp(pos,t)
 	var stride=lerpf(previous_bob,walk_phase,t)
 	var head_up=lerpf(previous_height,altitude-landing,t)
-	if driving:
+	var tilt=Vector3(motor.pitch,motor.heave,motor.roll)
+	if driving and t<1.:
+		tilt=previous_tilt.lerp(tilt,t)
+		interpolate_car(t,tilt)
+	if driving or (graphics_track and (last_place!=car_pos or previous_angle!=car_angle)):
 		car.position=xyz(anchor)
 		car.rotation.y=view_yaw
 
@@ -619,10 +671,11 @@ func update_view(dt:float,alpha:=1.):
 	var fov:float=72.5+fov_offset
 	if driving:
 		if cockpit:
-			var offset=Vector3(motor.nudge.x,.46*motor.heave+motor.kick*.009*sin(odometer*9.),-motor.nudge.y)*motion_factor
+			var shake_xz=previous_nudge.lerp(motor.nudge,t)
+			var offset=Vector3(shake_xz.x,.46*tilt.y+lerpf(previous_kick,motor.kick,t)*.009*sin(odometer*9.),-shake_xz.y)*motion_factor
 			offset+=Vector3(-.113*ease,.069*ease-.092*settle,.097*ease)
 			camera.position=car.to_global(Vector3(-.373,1.143,.138)+seat_delta+offset)
-			camera.rotation=Vector3(-.141+car_pitch+.59*motor.pitch*motion_factor-.073*ease-.025*settle,view_yaw+car_look+.129*ease,.59*motor.roll*motion_factor+.042*ease)
+			camera.rotation=Vector3(-.141+car_pitch+.59*tilt.x*motion_factor-.073*ease-.025*settle,view_yaw+car_look+.129*ease,.59*tilt.z*motion_factor+.042*ease)
 			fov=76.+fov_offset
 			if alpha==1.:mirror_wait-=dt
 			if dt==0. or (alpha==1. and mirror_wait<=0.):
@@ -633,9 +686,12 @@ func update_view(dt:float,alpha:=1.):
 				mirror_wait=[.104,.064,.043][cabin_quality] if parking else [.178,.101,.056][cabin_quality]
 		else:
 			if alpha==1.:optics.follow(self,dt)
-			var dir=forward((chase_angle if graphics_track else car_angle)+car_look)
-			var behind=anchor-dir*chase_dist
-			var high=1.-smoothstep(.77,4.6,chase_dist)
+			var rotation_view=lerp_angle(previous_chase,chase_angle,t) if graphics_track else car_angle
+			var dir=forward(rotation_view+car_look)
+			# Vor Wänden sofort heranholen, beim Loslassen weich ausfahren.
+			var gap=minf(chase_dist,lerpf(previous_range,chase_dist,t))
+			var behind=anchor-dir*gap
+			var high=1.-smoothstep(.77,4.6,gap)
 			var height=lerpf(2.94-car_pitch*3.6,4.62,high)+.64*float(car_key=="4")
 			camera.position=xyz(behind,height)
 			camera.look_at(xyz(anchor+dir*.932,.911))

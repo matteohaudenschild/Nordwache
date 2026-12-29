@@ -15,7 +15,7 @@ const PHOTOS={
 	"asphalt": ["asphalt_04",Vector3(1.87,1.96,2.0),.74,.81,.97,.88],
 	"pflaster": ["concrete_pavement_02",Vector3(1.58,1.704,1.87),.98,.86,.848,.48],
 	"plattenweg": ["concrete_pavers_02",Vector3(1.62,1.848,2.04),.91,.89,.73,.43],
-	"rasen": ["leafy_grass",Vector3(1.36,1.81,1.97),1.05,1.,.865,.73],
+	"rasen": ["leafy_grass",Vector3(1.475,1.542,2.184),1.05,1.,.773,.735],
 	"platte": ["concrete_wall_004",Vector3(1.85,1.91,2.18),.58,.85,.85,.14],
 	"stein": ["concrete_tile_facade",Vector3(3.38,3.41,3.24),.83,.715,.74,.12],
 	"klinker": ["brick_wall_001",Vector3(1.78,1.735,1.69),1.,.915,.61,.255],
@@ -59,6 +59,10 @@ var reflection=Camera3D.new()
 var previous=Transform3D.IDENTITY
 var refresh:=0.
 var showing:=false
+var active_water:=-1
+# X, Beckenhöhe, Z. Der Kanal nutzt dieselbe Spiegelkamera wie die Parkgewässer.
+const WATER_NAMES=["wasser","becken","becken","teich"]
+const WATER_PLANES=[Vector3(0.,-1.557,136.),Vector3(0.,.539,-157.),Vector3(-171.5,.489,211.),Vector3(-63.,.2285,-145.)]
 var detail_level:=1
 var mirror_pos:=Vector3.ZERO
 var elements=[]
@@ -68,6 +72,13 @@ var close_cars=[]
 var city_lod=[]
 var mirror_blocks=[]
 var shadow_groups=[]
+const PROFILE_FROM=[32.,44.,62.]
+var shadow_mat:=ShaderMaterial.new()
+func car_shadow(parent,key:String):
+	var caster=shadow_shape(parent,"profil"+("0" if key=="dienst" else key),39.)
+	caster.material_override=shadow_mat
+	return caster
+
 func shadow_shape(parent,key:String,distance:float=74.):
 	var caster=put(key,Vector3.ZERO,0.,parent)
 	caster.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -110,7 +121,7 @@ func scatter(f:FileAccess):
 			if not tile in data:data[tile]=[]
 			data[tile].append(tf)
 			copies.append(tf)
-			if not key.begins_with("parkauto"):elements.append([key,tf,tf*meshes[key].get_aabb()])
+			if key not in ["baumrost","streu","unterholz","parkteich","fontaene"] and not key.begins_with("parkauto"):elements.append([key,tf,tf*meshes[key].get_aabb()])
 		copies_by_name[key]=copies
 		for tile in data:
 			var rows=data[tile]
@@ -120,13 +131,25 @@ func scatter(f:FileAccess):
 					light.transform=tf
 					light.layers=1
 					light.visibility_range_begin=24.
-					light.visibility_range_end=121.
+					light.visibility_range_end=PROFILE_FROM[detail_level]
+					var far=put("profil"+key.right(1),Vector3.ZERO,0.,light)
+					far.layers=1
+					far.visibility_range_begin=light.visibility_range_end
+					far.visibility_range_end=121.
+					far.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					light.set_meta("fern",far)
 					light.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					var near=put("parknah"+key.right(1))
 					near.transform=tf
 					near.layers=1
 					near.visibility_range_end=24.
-					close_cars.append([near,light,key.right(1)])
+					# Alle drei Entfernungsstufen teilen einen Messpunkt und wechseln
+					# dadurch auch beim Blick aus schrägen Winkeln im selben Bild.
+					var hull=near.get_aabb().merge(light.get_aabb()).merge(far.get_aabb())
+					near.custom_aabb=hull
+					light.custom_aabb=hull
+					far.custom_aabb=hull
+					close_cars.append([near,light,key.right(1),far])
 					car_image(near,key.right(1))
 			elif key in kiez.LIMITS:
 				kiez.scatter(self,key,rows)
@@ -147,7 +170,35 @@ func scatter(f:FileAccess):
 func read_name(f:FileAccess) -> String:
 	return f.get_buffer(f.get_32()).get_string_from_utf8()
 
+# Aufnahmen aus Werkstatt/Umfeld.gd. In jedem Satz sind vier Orte je
+# Tageszeit enthalten. Ein gemeinsames Texturarray für den ganzen Fuhrpark.
+var capture_only:=false
+var streets:Texture2DArray
+func load_probe()->bool:
+	if capture_only:return true
+	var file=FileAccess.open("res://art/umwelt.nord",FileAccess.READ)
+	if not file or file.get_32()!=0x534e5531 or file.get_32()!=8:return false
+	var layers:Array[Image]=[]
+	for j in 8:
+		var len_bytes=file.get_32()
+		if len_bytes<=0 or len_bytes>file.get_length()-file.get_position():return false
+		var img=Image.new()
+		if img.load_jpg_from_buffer(file.get_buffer(len_bytes))!=OK:return false
+		if img.get_size()!=Vector2i(1152,768):return false
+		if img.get_format()!=Image.FORMAT_RGBA8:img.convert(Image.FORMAT_RGBA8)
+		img.generate_mipmaps()
+		layers.append(img)
+	if file.get_position()!=file.get_length():return false
+	streets=Texture2DArray.new()
+	return streets.create_from_images(layers)==OK
+func set_probe(m:ShaderMaterial):
+	if streets:
+		m.set_shader_parameter("strassenzug",streets)
+		m.set_shader_parameter("lokallicht",true)
+
 func build()->bool:
+	if not load_probe():return false
+	shadow_mat.shader=preload("res://code/Fahrzeugschatten.gdshader")
 	var data=FileAccess.get_file_as_bytes("res://art/licht.nord")
 	var abrasion=FileAccess.get_file_as_bytes("res://art/abrieb.nord")
 	if data.size()!=2048*2048*4 or abrasion.size()!=1024*1024*4:return false
@@ -185,14 +236,20 @@ func build()->bool:
 			a[Mesh.ARRAY_NORMAL] = f.get_buffer(n*12).to_vector3_array()
 			a[Mesh.ARRAY_COLOR] = f.get_buffer(n*16).to_color_array()
 			a[Mesh.ARRAY_TEX_UV] = f.get_buffer(n*8).to_vector2_array()
+			if label=="fernblech":a[Mesh.ARRAY_TEX_UV2]=a[Mesh.ARRAY_TEX_UV]
 			a[Mesh.ARRAY_INDEX] = f.get_buffer(c*4).to_int32_array()
 			if f.get_32():
 				a[Mesh.ARRAY_TANGENT]=f.get_buffer(n*16).to_float32_array()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-			mesh.surface_set_material(j,make_mat(label))
+			if label!="fernblech":mesh.surface_set_material(j,make_mat(label))
 		meshes[key]=mesh
 	if not flotte.load_cars(self) or not kiez.setup(self):return false
+	for i in 5:
+		var profile="profil"+str(i)
+		if not profile in meshes:return false
+		meshes[profile].surface_set_material(0,flotte.materials.fernlack)
 	scatter(f)
+	kiez.finish_avenues(self)
 	f.close()
 	for key in meshes:
 		if key.left(1) in ["B","H","Q","R"] or key=="wasser":
@@ -241,7 +298,7 @@ func build()->bool:
 	sun.shadow_enabled=true
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance=60
-	sun.directional_shadow_split_1=.32
+	sun.directional_shadow_split_1=.133
 	sun.shadow_normal_bias=1.38
 	sun.shadow_bias=.179
 	sun.light_angular_distance=0
@@ -253,7 +310,7 @@ func build()->bool:
 	reflection.cull_mask=36
 	reflection.near=.145
 	reflection.far=96.
-	materials.wasser.set_shader_parameter("bild",fluid.get_texture())
+	for mat in ["wasser","becken","teich"]:materials[mat].set_shader_parameter("bild",fluid.get_texture())
 	add_child(wetter)
 	wetter.build(self)
 	set_time(0.0)
@@ -263,26 +320,35 @@ func reflect_water(cam:Camera3D,dt:float):
 	var eye=cam.global_position
 	var gap=absf(eye.z-136.)
 	var away=(136.-eye.z)*cam.global_basis.z.z
-	var active=detail_level>0 and gap<53. and (gap<19. or away<gap*.76)
-	if active!=showing:
-		showing=active
-		materials.wasser.set_shader_parameter("real",1. if active else 0.)
-	if not active:
+	var next_plane=-1
+	if detail_level>0:
+		if gap<53. and (gap<19. or away<gap*.76):next_plane=0
+		else:
+			var best=INF
+			for i in range(1,WATER_PLANES.size()):
+				var v=WATER_PLANES[i]-eye
+				var d=v.length_squared()
+				if d>1521. or d>=best:continue
+				if d>156.25 and v.normalized().dot(cam.global_basis.z)>.15:continue
+				best=d
+				next_plane=i
+	if next_plane!=active_water:
+		if active_water>=0:materials[WATER_NAMES[active_water]].set_shader_parameter("real",0.)
+		active_water=next_plane
+		showing=active_water>=0
+		if showing:materials[WATER_NAMES[active_water]].set_shader_parameter("real",1.)
 		refresh=0.
-		return
+	if not showing:return
 	refresh-=dt
 	if refresh>0.:return
 	refresh=.122 if detail_level==1 else .054
-	var face=-cam.global_basis.z
-	reflection.global_position=Vector3(eye.x,-3.114-eye.y,eye.z)
-	reflection.look_at(reflection.global_position+Vector3(face.x,-face.y,face.z))
-	reflection.fov=cam.fov
-	fluid.render_target_update_mode=SubViewport.UPDATE_ONCE
+	var mat=materials[WATER_NAMES[active_water]]
+	mat.set_shader_parameter("spiegelblick",wetter.capture(cam,reflection,fluid,WATER_PLANES[active_water].y))
 
 func car_image(parent,key:String):
 	parent.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shadow_shape(parent,"parkauto"+("0" if key=="dienst" else key),36.)
-	var clone=put("parkauto"+("0" if key=="dienst" else key),Vector3.ZERO,0.,parent)
+	car_shadow(parent,key)
+	var clone=put("profil"+("0" if key=="dienst" else key),Vector3.ZERO,0.,parent)
 	parent.set_meta("spiegelbild",clone)
 	clone.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	clone.layers=32
@@ -336,8 +402,10 @@ func set_detail(level:int):
 	for models in close_cars:
 		models[0].visibility_range_end=[14.,22.,32.][level]
 		models[1].visibility_range_begin=models[0].visibility_range_end
+		models[1].visibility_range_end=PROFILE_FROM[level]
+		models[3].visibility_range_begin=PROFILE_FROM[level]
 	for m in groups:
-		if m.layers==4:continue
+		if m.layers in [2,4]:continue
 		if m.visibility_range_begin>=70.:m.visible=level>0
 		if m.visibility_range_begin==0. and m.visibility_range_end<50.:
 			m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level>0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -367,6 +435,11 @@ func make_mat(label:String) -> Material:
 		water.render_priority=4
 		materials[label]=water
 		return water
+	if label=="halm":
+		var grass=ShaderMaterial.new()
+		grass.shader=preload("res://code/Gras.gdshader")
+		materials[label]=grass
+		return grass
 	if label=="ampel":
 		var signal_mat=ShaderMaterial.new()
 		signal_mat.shader=preload("res://code/Ampel.gdshader")
@@ -407,10 +480,18 @@ func make_mat(label:String) -> Material:
 		metall.set_shader_parameter("koernung",load("res://pbr/leather_white_nor_gl.jpg"))
 		materials[label]=metall
 		return metall
-	if label in ["glasbuero","altglas","wasser"]:
+	if label=="strahl":
+		var jet=ShaderMaterial.new()
+		jet.shader=preload("res://code/Strahl.gdshader")
+		materials[label]=jet
+		return jet
+	if label in ["glasbuero","altglas","wasser","becken","teich"]:
 		var window=ShaderMaterial.new()
-		if label=="wasser":
-			window.shader=preload("res://code/Wasser.gdshader")
+		if label in ["wasser","becken","teich"]:
+			if label=="wasser":window.shader=preload("res://code/Wasser.gdshader")
+			else:
+				window.shader=preload("res://code/Becken.gdshader")
+				window.set_shader_parameter("still",label=="teich")
 			window.set_shader_parameter("welle",load("res://pbr/asphalt_04_nor_gl.jpg"))
 		else:
 			window.shader=preload("res://code/Fenster.gdshader")
@@ -480,6 +561,7 @@ func set_time(t:float):
 	night=t
 	var towards:=Vector3(-.905,.803,.548).lerp(Vector3(.76,.193,.59),t).normalized()
 	sun.look_at_from_position(towards*40.0,Vector3.ZERO)
+	shadow_mat.set_shader_parameter("sonnenseite",towards)
 	for p in ["velours","zierleiste","uniformstoff"]:materials[p].set_shader_parameter("sonnenseite",towards)
 	materials.fernfarbe.set_shader_parameter("sonnenseite",towards)
 	materials.fernfarbe.set_shader_parameter("spaet",t)
@@ -490,8 +572,8 @@ func set_time(t:float):
 	environment.fog_light_color=Color("a7bbce").lerp(Color("867687"),t)
 	sky_mat.set_shader_parameter("sonnenseite",towards)
 	sky_mat.set_shader_parameter("spaet",t)
-	if "wasser" in materials:materials["wasser"].set_shader_parameter("sonnenseite",towards)
-	for key in ["tropfen","fahrbahnfarbe","velours","zierleiste","uniformstoff","instrumente","bordfunk","fenster","stern","autoglas","lack","glasbuero","altglas","wasser","laub"]:
+	for pool in ["wasser","becken","teich"]:materials[pool].set_shader_parameter("sonnenseite",towards)
+	for key in ["tropfen","fahrbahnfarbe","velours","zierleiste","uniformstoff","instrumente","bordfunk","fenster","stern","autoglas","lack","glasbuero","altglas","wasser","laub","halm","becken","teich","strahl"]:
 		if key in materials: materials[key].set_shader_parameter("spaet",t)
 	for key in PHOTOS:
 		if key in materials:materials[key].set_shader_parameter("spaet",t)

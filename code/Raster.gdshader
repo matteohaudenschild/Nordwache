@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://code/Farbraum.gdshaderinc"
 uniform sampler2D raster : source_color, filter_linear_mipmap_anisotropic;
 uniform float spaet;
 varying float abstand;
@@ -17,4 +18,6 @@ void fragment(){
  ALPHA_SCISSOR_THRESHOLD=.275;
  ROUGHNESS=.5;
  METALLIC=.18;
+ ALBEDO=nordfarbe(ALBEDO);
+ EMISSION=nordfarbe(EMISSION);
 }

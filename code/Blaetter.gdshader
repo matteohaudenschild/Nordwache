@@ -8,8 +8,11 @@ uniform float spaet=0.;
 varying float distance_m;
 varying float below;
 varying float sunshine;
+varying vec3 herbst;
 void vertex(){
  vec3 anchor=MODEL_MATRIX[3].xyz;
+ float variation=fract(sin(dot(anchor.xz,vec2(.713,.483)))*978.269);
+ herbst=mix(vec3(.909,.945,1.048),vec3(1.25,1.035,.909),smoothstep(.11,.976,variation));
  vec3 world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  float h=max(.0,world.y-anchor.y);
  distance_m=length(CAMERA_POSITION_WORLD-world);
@@ -27,7 +30,7 @@ void fragment(){
  ALPHA_SCISSOR_THRESHOLD=mix(.424,.246,smoothstep(6.,24.,distance_m));
  if(!FRONT_FACING)NORMAL=-NORMAL;
  vec3 c=leaf.rgb*laubton*COLOR.rgb*COLOR.a*mix(.51,1.,below);
- ALBEDO=c*(1.265+.167*sunshine)*(1.-regen*.13);
+ ALBEDO=herbst*c*(1.265+.167*sunshine)*(1.-regen*.13);
  EMISSION=c*vec3(.845,.914,.458)*(.144+.12*sunshine)*(1.-spaet*.672);
  ROUGHNESS=.795;
 }

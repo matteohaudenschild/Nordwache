@@ -32,11 +32,39 @@ Das Spiel läuft offline unter Windows 10 und 11. Du brauchst weder ein GitHub-K
 
 Auch Gamepads werden unterstützt. Mit **F1** findest du die Belegung. Für langsamere Rechner wähle **Ausgewogen** mit eingeschalteter Grafikautomatik oder **Schnell**. Unter **Einstellungen → Kamera und Leistung** kannst du Sichtfeld, Kamerabewegung, Lenkgeschwindigkeit, VSync und Bildrate anpassen.
 
-## Neu in Version 3.0
+Auf geeigneten Grafikkarten verwendet das Spiel **Vulkan**. Beim ersten Start und nach einem Treiberwechsel kann die Vorbereitung einige Minuten dauern. Zeigt das Spiel Grafikfehler, kannst du im entpackten Ordner über PowerShell den Kompatibilitätsmodus testen.
+
+```powershell
+.\Nordwache.exe --rendering-method gl_compatibility --rendering-driver opengl3_angle
+```
+
+## Neu in Version 3.1
+
+**Zu zweit unterwegs**
+
+In 20 der 51 fahrenden Autos sitzt eine zweite Person. Wer fährt, greift beim Lenken an den Lenkradkranz. Beim Bremsen geben beide Oberkörper etwas nach. Wenn du das Auto übernimmst, gehen die bisherigen Insassen zum Gehweg.
+
+**Bremsen und Lenken**
+
+Mit **S** bremst du bei Vorwärtsfahrt an allen vier Rädern. Lässt du die Taste beim Anhalten los, bleibst du stehen. Hältst du sie weiter gedrückt, fährt der Wagen nach einer kurzen Pause rückwärts. Die **Leertaste** sperrt nur die Hinterräder. In der Kurve kann das Heck dabei ausbrechen. Beim Rangieren folgen die Räder unterschiedlich engen Bögen.
+
+**Seitenaufprall und Haftung**
+
+Ein rutschender Wagen kann dein Auto selbst im Stand verschieben. Auch nach dem Aussteigen bleibt es ein Hindernis. Wie weit es nach einem Stoß rutscht, hängt von Anstellwinkel, Masse, Bremse und Nässe ab. Der Einstieg ist erst nach dem Ausrollen möglich.
+
+**Fahrzeugdetails und Sicht**
+
+Beim Vorbeifahren spiegeln sich die Häuser im Lack und in den Scheiben. Auf nassem Asphalt und im Kanal folgen die Reflexionen dem Blickwinkel. Einbauteile wie Radnaben, Kühlergitter und Leuchten sitzen auf der Karosserie des jeweiligen Modells. Aus der Nähe erkennst du die Prägung in den Reifenflanken. Räder, Federung, Lenkrad und Scheibenwischer bewegen sich auch zwischen den Physikschritten.
+
+**Rundgang im Stadtpark**
+
+Vom Ufer des Teichs siehst du die Bäume zwischen Seerosen und Schilf im Wasser. An den Springbrunnen breiten sich Wellen dort aus, wo die Strahlen auftreffen. Auf dem Weg zurück zum Tor liegen Blätter auf dem Pflaster und zwischen den Streben der Baumroste.
+
+## Unterwegs im Viertel
 
 - **Fahrzeugwechsel**
 
-  Schau vom Gehweg aus auf einen fahrenden Wagen. Mit **E** bittest du ihn anzuhalten. Geh an die Tür und drücke erneut **E**. Die Person am Steuer steigt aus. Bei Übernahme eines fremden Wagens wechselt eine bewertete Schicht ins freie Spiel.
+  Schau vom Gehweg aus auf einen fahrenden Wagen. Mit **E** bittest du ihn anzuhalten. Geh an die Tür und drücke erneut **E**. Die bisherigen Insassen steigen aus. Bei Übernahme eines fremden Wagens wechselt eine bewertete Schicht ins freie Spiel.
 - **Fahrgefühl**
 
   Ein Kompaktwagen reagiert anders als ein Transporter. Lenkung, Radstand, Masse, Federung und Reifenhaftung beeinflussen die Fahrt. Auf nassem Asphalt verlängert sich der Bremsweg. Stöße können andere Wagen verschieben und Dellen im Blech hinterlassen.
@@ -51,9 +79,11 @@ Auch Gamepads werden unterstützt. Mit **F1** findest du die Belegung. Für lang
 | --- | --- |
 | [![Besuch am Tor](docs/Kontrolle.png)](docs/Kontrolle.png) | [![Fahrt zum Südufer](docs/Cockpit.png)](docs/Cockpit.png) |
 | **Insassen im Verkehr** | **Reifenspuren** |
-| [![Fahrerin in einem Kompaktwagen](docs/Verkehr.png)](docs/Verkehr.png) | [![Dienstwagen bei einem Bremsmanöver](docs/Spuren.png)](docs/Spuren.png) |
+| [![Fahrer und Beifahrer im Stadtverkehr](docs/Verkehr.png)](docs/Verkehr.png) | [![Dienstwagen bei einem Bremsmanöver](docs/Spuren.png)](docs/Spuren.png) |
 | **Am Kanal** | **Spätschicht im Regen** |
 | [![Uferpromenade](docs/Kanal.png)](docs/Kanal.png) | [![Streife im Regen](docs/Regen.png)](docs/Regen.png) |
+| **Am Parkteich** | **Springbrunnen** |
+| [![Schilf und Seerosen am Teich](docs/Teich.png)](docs/Teich.png) | [![Brunnen mit Ringskulptur im Stadtpark](docs/Brunnen.png)](docs/Brunnen.png) |
 
 ## Aktualisieren und weitergeben
 

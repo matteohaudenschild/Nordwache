@@ -36,7 +36,7 @@ void quarter(int i,int j){
    floorAt(c.x,c.z,front*.23,deep-1.42,0x87ab46,"rasen",2.65,.018);
    for(int m:{-1,1}){
     V k=c+Z*(m*deep*.237);
-    tree(k.x,k.z,12.,m+1);
+    tree(k.x,k.z,12.,m+1,false,true);
     bench(k+X*3.247+Y*.45,Z);
    }
   }else if(type==4||key==25){
@@ -45,7 +45,7 @@ void quarter(int i,int j){
    floorAt(c.x,c.z-deep*.188,front,deep*.48,0x94b05d,"rasen",2.96,.014);
    for(int s:{-1,1})for(int a:{-1,1}){
     V o=c+V(s*front*.326,0,-deep*.226+a*deep*.136);
-    tree(o.x,o.z,11.+randomf(-2,3.5),key);
+    tree(o.x,o.z,11.+randomf(-2,3.5),key,false,true);
    }
    floorAt(c.x,c.z-deep*.17,4.36,deep*.577,0xcac1ab,"plattenweg",2.5,.027);
    bandstand(c-Z*(deep*.26));
@@ -62,7 +62,7 @@ void quarter(int i,int j){
      building(p,-Z*s,len-bay,11.67,4+(key+1)%2,type,key,palette(type,key),true);
     }
     floorAt(c.x,c.z,front*.334,len*.887,0x8eaa4c,"rasen",2.843,.019);
-    tree(c.x,c.z,randomf(9.6,14.2),key);
+    tree(c.x,c.z,randomf(9.6,14.2),key,false,true);
     bench(c+Y*.465+X*4.686,Z);
    }
   }

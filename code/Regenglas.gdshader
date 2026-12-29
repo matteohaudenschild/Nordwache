@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://code/Farbraum.gdshaderinc"
 uniform float hub=0.;
 uniform float spaet=0.;
 uniform float offset=0.;
@@ -77,4 +78,5 @@ void fragment(){
  }
  ALBEDO=mix(tint,vec3(.021,.031,.048),frit);
  ALPHA=clamp(opacity+frit,.0,.962);
+ ALBEDO=nordfarbe(ALBEDO);
 }

@@ -88,7 +88,7 @@ func mesh_probe(mesh:Mesh,key:String,tf:Transform3D,owner3d):
 	var q=ray_triangles(mesh,tf)
 	if not q.is_empty():closest(q.position,q.normal,key,owner3d)
 
-func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.):
+func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.,rider=null):
 	var mesh=obj.mesh
 	var tf=obj.global_transform
 	if mesh.get_surface_count()<2 or mesh.surface_get_material(1)!=k.flotte.materials.getoent:
@@ -103,11 +103,22 @@ func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.):
 	mesh_probe(bodies[mesh][0],obj.name,tf,obj)
 	var window=ray_triangles(bodies[mesh][1],tf)
 	if not window.is_empty() and direction.dot(window.normal)>0.:window.normal=-window.normal
-	if actor and actor.visible and sweep==0.:
-		var contact=actor.impact(point,finish,0.)
-		if contact!=null:
-			closest(contact,-direction,"insasse",actor,actor)
-			if not window.is_empty() and hit.get("person")==actor and point.distance_to(window.position)<distance:
+	if sweep==0. and (actor or rider):
+		# Die Sitzreihenfolge darf den Treffer nicht entscheiden. Auch die
+		# Karosserie, ein Holm oder eine Kopfstütze können davor liegen.
+		var nearest=null
+		var reach=distance
+		for person in [actor,rider]:
+			if not person or not person.visible:continue
+			var contact=person.impact(point,finish,0.)
+			if contact==null:continue
+			var d=point.distance_to(contact)
+			if d<reach:
+				reach=d
+				nearest=person
+		if nearest:
+			closest(point+direction*reach,-direction,"insasse",nearest,nearest)
+			if not window.is_empty() and hit.get("person")==nearest and point.distance_to(window.position)<distance:
 				hit["fenster"]=[obj,window.position,window.normal]
 			return
 	if not window.is_empty():closest(window.position,window.normal,"glas",obj)
@@ -117,7 +128,7 @@ func moving_vehicle(car,sweep:float):
 	if not obj.is_visible_in_tree() or car==s.traffic.active:return
 	var tf=obj.global_transform
 	if (tf*obj.get_aabb()).intersects_segment(point,finish)==null:return
-	vehicle_probe(obj,car.driver,sweep)
+	vehicle_probe(obj,car.driver,sweep,car.passenger)
 	if car.detail:
 		for wheel in car.wheels:
 			if (wheel.global_transform*wheel.get_aabb()).intersects_segment(point,finish)!=null:

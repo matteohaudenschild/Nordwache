@@ -1,4 +1,5 @@
 shader_type sky;
+#include "res://code/Farbraum.gdshaderinc"
 uniform vec3 sonnenseite = vec3(.45,.7,.5);
 uniform float spaet = 0.;
 uniform float regen=0.;
@@ -24,4 +25,5 @@ void sky(){
  vec3 covered=vec3(.272,.322,.389)+vec3(.641,.644,.661)*clamp(value,.0,1.);
  covered*=mix(1.,.616,spaet);
  COLOR=mix(s,covered*(1.-.11*abs(d.y)),regen*.918);
+ COLOR=nordfarbe(COLOR);
 }

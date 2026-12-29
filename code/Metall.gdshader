@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
+#include "res://code/Farbraum.gdshaderinc"
 // Feine Schleifspuren und leicht polierte Kanten der Handgeräte.
 // Der Schliff bleibt in Modellkoordinaten, wenn die Hand sich dreht.
 uniform sampler2D koernung : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -19,4 +20,5 @@ void fragment(){
  METALLIC=.459;
  SPECULAR=.401;
  ROUGHNESS=clamp(.441+kratzer*.377-saum*.151,.272,.651);
+ ALBEDO=nordfarbe(ALBEDO);
 }

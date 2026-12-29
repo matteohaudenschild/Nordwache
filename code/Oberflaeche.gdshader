@@ -17,12 +17,14 @@ uniform float regen=0.;
 uniform float spiegel=0.;
 uniform float nass=0.;
 uniform sampler2D nassbild: source_color, repeat_disable, filter_linear;
+#include "res://code/Spiegelort.gdshaderinc"
 varying vec3 world;
 varying float auf;
 
 
 void vertex(){
  world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+ spiegelpunkt=spiegele(vec3(world.x,-.018,world.z));
  auf=clamp((MODEL_NORMAL_MATRIX*NORMAL).y,0.,1.);
 }
 vec2 tropfen(vec2 p,float t){
@@ -81,9 +83,11 @@ void fragment(){
    wet=nass*regen*(.312+.688*pool);
    vec2 ripple=tropfen(world.xz*1.84,TIME*1.16);
    vec2 bump=(surface.rg-.5)*mix(.17,.032,pool)+ripple*.067;
-   vec2 uv=vec2(SCREEN_UV.x,1.-SCREEN_UV.y);
    vec3 image=mix(vec3(.424,.513,.597),vec3(.278,.252,.324),spaet);
-   if (spiegel>.5) image=texture(nassbild,clamp(uv+bump,vec2(.008),vec2(.992))).rgb;
+   if (spiegel>.5){
+    vec3 tap=spiegelprobe(spiegelpunkt,bump);
+    image=mix(image,texture(nassbild,tap.xy).rgb,tap.z);
+   }
    float amount=wet*(.123+.552*fresnel+.123*pool);
    EMISSION+=(image*amount+vec3(.12,.134,.18)*wet*.174)*occlusion+light*vec3(.216,.155,.066);
    rgb*=1.-wet*.589;

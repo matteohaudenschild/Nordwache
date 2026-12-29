@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_add, fog_disabled;
+#include "res://code/Farbraum.gdshaderinc"
 uniform float kern=.0;
 void fragment(){
  vec2 uv=UV*2.-1.;
@@ -8,4 +9,5 @@ void fragment(){
  float hot=pow(q,25.)*kern;
  ALBEDO=COLOR.rgb;
  ALPHA=(power+hot)*COLOR.a;
+ ALBEDO=nordfarbe(ALBEDO);
 }

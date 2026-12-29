@@ -1,5 +1,6 @@
 #pragma once
 #include "Ufer.hpp"
+#include "Garten.hpp"
 namespace Berlin{
 void circleBase(V a,float radius,float height,C col,string mat,int n=28){
  for(int i=0;i<n;i++){
@@ -10,19 +11,9 @@ void circleBase(V a,float radius,float height,C col,string mat,int n=28){
 }
 void fountain(V o){
  circleBase(o,5.,.465,stone,"platte",32);
- // Blaue Wasserfläche und helle Umrandung
- cyl(o+Y*.47,4.683,.038,0x437b83,40,"fenster");
+ Garten::jets(o);
  for(int j=-4;j<=4;j++)block(o.x,o.z+j,sqrt(24.125-j*j)*2.02,1.08,.487);
  cyl(o+Y*.763,1.322,1.495,0x485b5b,28,"stahl");
- for(int j=0;j<20;j++){
-  float f=tau*j/20;V u=Z.yaw(f),p=o+u*.44+Y*1.382;
-  for(int n=1;n<=9;n++){
-   float t=n/9.f;
-   V pt=o+Y*(1.381-t*.86+3.474*(t-t*t))+u*(.44+3.296*t);
-   tube(p,pt,.035,.038,0x8bc5c6,4,"scheibe",false);
-   p=pt;
-  }
- }
  cyl(o+Y*1.318,.641,2.482,0x485d60,24,"stahl");
  for(int j=0;j<3;j++){
   V x=X.yaw(j*2.095),last=o;
@@ -73,7 +64,7 @@ void platz(V c,float w,float d,int code){
   for(int j=-1;j<2;j++){
    V k=c+V((w*.5-10.81)*s,0,j*(d*.5-12));
    floorAt(k.x,k.z,5.48,4.888,0x80a347,"rasen",2.3,.022);
-   tree(k.x,k.z,randomf(8.76,13.2),j+4);
+   tree(k.x,k.z,randomf(8.76,13.2),j+4,false,true);
    bench(k+X*(-s*3.422)+Y*.461,Z*s);
   }
   bench(c+Z*(s*9.367)+Y*.461,-X*s);
@@ -122,7 +113,7 @@ void park(){
   for(V q:planted)if((q-p).length()<5.92)clear=false;
   if(!clear)continue;
   planted.push_back(p);
-  tree(p.x,p.z,randomf(7.494,17.713),k);
+  tree(p.x,p.z,randomf(7.494,17.713),k,false,true);
   if(k%2==1){
    float q=randomf(.744,1.32);
    bough(p+Y*(q*.66),q,C(0x77943f),4);
@@ -131,14 +122,8 @@ void park(){
  // Kleine Teichterrasse
  V t{-63,0,-145};
  circleBase(t,8.483,.198,0xb6b8af,"platte");
- cyl(t+Y*.21,8.24,.037,0x497e7d,48,"fenster");
+ Garten::pond(t);
  for(int i=-8;i<=8;i++)block(t.x,t.z+i,sqrt(71.-i*i)*2.,1.19);
- for(int j=0;j<24;j++){
-  V p=t+Z.yaw(tau*j/24)*7.184+Y*.247;
-  bough(p+Y*.214,.637,0x899729,3);
-  cyl(p-X*.55,.411,.04,0x3a6b45,10);
-  ball(p-X*.55+Y*.093,{.168,.104,.172},0xffdec6,7,3);
- }
  halte({-85,0,-125.726},X);
  signboard({-4.109,0,-123.587},X,12);
 }

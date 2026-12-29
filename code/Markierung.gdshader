@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
+#include "res://code/Farbraum.gdshaderinc"
 uniform sampler2D patina:repeat_enable,filter_linear_mipmap_anisotropic;
 uniform sampler2D licht:repeat_disable,filter_linear_mipmap;
 uniform float spaet=0.;
@@ -18,4 +19,6 @@ void fragment(){
  ROUGHNESS=.72-.375*regen;
  SPECULAR=.224;
  EMISSION=vec3(.89,.64,.31)*plan.g*spaet*.19;
+ ALBEDO=nordfarbe(ALBEDO);
+ EMISSION=nordfarbe(EMISSION);
 }

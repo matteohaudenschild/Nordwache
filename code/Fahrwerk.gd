@@ -55,8 +55,10 @@ var spring:=105.
 var damping:=13.6
 var effective_grip:=1.
 var surface_load:=0.
+var front_braking:=0.
 var saturation:=0.
 var contact_wait:=0.
+var skid_after_hit:=false
 var origin_tile:=Vector2i(-200,-200)
 var nearby=[]
 var forward:=Vector2.UP
@@ -119,6 +121,7 @@ func reset():
 	rolling=0.
 	lateral_g=0.
 	surface_load=0.
+	front_braking=0.
 	saturation=0.
 	longitudinal_g=0.
 	slide=0.
@@ -131,6 +134,7 @@ func reset():
 	pitch_speed=0.
 	heave_speed=0.
 	contact_wait=0.
+	skid_after_hit=false
 	grooves=0.
 	scuff=0.
 	impact_speed=0.
@@ -149,10 +153,11 @@ func ratio(g:int)->float:
 	if g<0:return -3.32*3.89
 	return 0.
 
-func wheel_yaw(i:int)->float:
-	if i%2==1 or absf(lock)<.0005:return 0.
+func wheel_yaw(i:int,angle:=INF)->float:
+	if not is_finite(angle):angle=lock
+	if i%2==1 or absf(angle)<.0005:return 0.
 	# Unterschiedliche Winkel der beiden Vorderräder in der Kurve (Ackermann).
-	return -atan(wheelbase/(wheelbase/tan(lock)+(-.5 if i>=2 else .5)*track))
+	return -atan(wheelbase/(wheelbase/tan(angle)+(-.5 if i>=2 else .5)*track))
 
 func engine(b,wish:Vector2,dt:float)->float:
 	var v=absf(b.speed)
@@ -160,10 +165,10 @@ func engine(b,wish:Vector2,dt:float)->float:
 	var changing=input*b.speed<-.001 or (input*gear<0 and v<.21)
 	if input==0. or b.handbrake:reverse_wait=0.
 	if changing:
-		if v<.14:
+		if v<.001:
 			b.speed=0.
 			reverse_wait+=dt
-			if reverse_wait>=.247:
+			if reverse_wait>=.267 and not b.handbrake and not protect:
 				gear=-1 if input<0. else 1
 				shift_time=.116
 				reverse_wait=0.
@@ -196,19 +201,36 @@ func engine(b,wish:Vector2,dt:float)->float:
 	var limiter=(22.2 if b.free_mode else 9.56) if gear>0 else 5.38
 	tractive*=1.-smoothstep(limiter-2.85,limiter,v)
 	var initial:float=b.speed
+	front_braking=0.
 	if b.handbrake or changing or foot_brake>.02 or protect:
-		var brake=maxf(foot_brake*9.43,10.06 if b.handbrake or protect else 0.)
-		# Bei einer Kurvenbremsung gibt die Regelung ein Stück der Haftung
-		# für die Seitenführung frei. Beide Längskräfte bleiben vorzeichenfest.
+		# Betriebsbremse mit ABS. Rollwiderstand und Schleppmoment sind im
+		# Reifenbudget enthalten, die Luftkraft greift an der Karosserie an.
 		var turn=clampf(absf(lateral_g)/effective_grip,0.,.94)
 		var allowance=sqrt(maxf(.226,1.-.889*turn*turn))
-		b.speed=move_toward(b.speed,0.,dt*(resistance+brake*effective_grip*allowance))
-		if absf(b.speed)<.035:b.speed=0.
+		var mu=effective_grip
+		var pedal_brake=1. if protect else foot_brake
+		var air=drag_force/mass
+		var stop=maxf(resistance,9.81*mu*.945*allowance*pedal_brake+air)
+		var transfer=(body_h+.147)/wheelbase*signf(initial)
+		var load=clampf(front_load+transfer*stop/9.81,.26,.82)
+		front_braking=clampf(load+.023,.32,.827)
+		if b.handbrake:
+			# Die Handbremse sperrt nur die Hinterachse. Ihre Radlast nimmt
+			# beim Vorwärtsbremsen ab. Die gesuchte Verzögerung steht auf
+			# beiden Seiten der Lastgleichung und wird direkt aufgelöst.
+			var slide_mu=mu*lerpf(.807,.883,mu)
+			var rear_side=lateral-angular*wheelbase*front_load
+			var fraction=maxf(1.,v)/Vector2(maxf(1.,v),rear_side).length()
+			slide_mu*=fraction
+			var front_pull=(stop-resistance)*front_braking
+			var combined=(resistance+front_pull+slide_mu*9.81*(1.-front_load))/(1.+slide_mu*transfer)
+			stop=maxf(resistance,minf(combined,9.81*mu*.948+air))
+			front_braking=clampf(front_pull/maxf(.001,stop-resistance),0.,1.)
+		b.speed=move_toward(b.speed,0.,dt*stop)
 		pedal=0.
 	else:
 		if v<limiter:b.speed+=signf(gear)*dt*tractive*pedal
 		b.speed=move_toward(b.speed,0.,dt*resistance)
-	if v<.125 and input==0. and pedal<.08:b.speed=0.
 	surface_load=(absf(b.speed)-absf(initial))/dt+minf(resistance,absf(initial)/dt)
 	longitudinal_g=lerpf(longitudinal_g,(b.speed-initial)/(dt*9.81),1.-exp(-dt*11.))
 	return (b.speed+initial)*.5
@@ -225,6 +247,34 @@ func steering(b,input:float,dt:float):
 	if b.speed<0.:correction=0.
 	lock=lerpf(lock,max_angle*adjusted+correction,1.-exp(-dt*21.))
 
+# Nach einem Seitenaufprall gleiten die Reifen auch bei null Tachoanzeige.
+# Pro Achse wird nur der Impuls aufgebracht, den die verbleibende Haftung
+# zulässt. Ein Impuls kann die Quergeschwindigkeit am Rad nie umkehren.
+func slide_after_hit(b,dt:float,tofront:float,torear:float,front:float,rear:float):
+	var c=cos(lock)
+	var s=sin(lock)
+	var front_arm=tofront*c
+	var slip_f=(lateral+angular*tofront)*c-b.speed*s
+	var jf=clampf(-slip_f/(1.+front_arm*front_arm/inertia),-front*dt,front*dt)
+	angular+=jf*front_arm/inertia
+	b.speed-=jf*s
+	lateral+=jf*c
+	var slip_r=lateral-angular*torear
+	var jr=clampf(-slip_r/(1.+torear*torear/inertia),-rear*dt,rear*dt)
+	angular-=jr*torear/inertia
+	lateral+=jr
+	# Beim Drehen der Karosserie bleiben Betrag und Weltrichtung des Impulses erhalten.
+	var local=Vector2(b.speed,lateral).rotated(-angular*dt)
+	b.speed=local.x
+	lateral=local.y
+	var slip=maxf(absf(slip_f),absf(slip_r))
+	var blend=1.-exp(-dt*12.)
+	lateral_g=lerpf(lateral_g,clampf((jf*c+jr)/(dt*9.81),-1.,1.),blend)
+	slide=lerpf(slide,clampf(slip*.13,.0,.54),blend)
+	saturation=lerpf(saturation,clampf(slip*.19,.0,1.),blend)
+	if slip<.163 or (contact_wait<=0. and absf(b.speed)>5.75 and absf(lateral)<1.39):
+		skid_after_hit=false
+
 func tires(b,v:float,dt:float):
 	# Niedriges Tempo: geometrisches Einspurmodell. Ab Schrittgeschwindigkeit
 	# werden die Schräglaufwinkel beider Achsen und ihre Radlasten berücksichtigt.
@@ -239,17 +289,25 @@ func tires(b,v:float,dt:float):
 	var a_rear=-atan2(lateral-angular*torear,maxf(2.4,speed))
 	var front=grip*w*tanh(10.43*a_front)
 	var rear=grip*(1.-w)*tanh(12.13*a_rear)
-	if b.handbrake:rear*=lerpf(1.,.456,smoothstep(3.,9.,speed))
+	if b.handbrake:
+		# Gleitender Hinterreifen. Seine Kraft wirkt gegen die Bewegung der
+		# Aufstandsfläche, statt der Spur des Felgenbetts zu folgen.
+		var rear_side=lateral-angular*torear
+		var sliding=-grip*(1.-w)*.858*rear_side/Vector2(maxf(1.,speed),rear_side).length()
+		rear=lerpf(rear,sliding,smoothstep(2.4,6.1,speed))
 	# Kamm-Kreis je Achse. Beim Beschleunigen zieht die Vorderachse,
 	# beim Verzögern verschiebt sich der Bremsanteil mit der Radlast.
 	var demand=surface_load
-	var distribution=1. if demand>0. else clampf(w+.025,.51,.813)
+	var distribution=1. if demand>0. else front_braking
 	var limit_f=grip*w
 	var limit_r=grip*(1.-w)
 	var fx=clampf(demand*distribution,-.948*limit_f,.964*limit_f)
 	var rx=clampf(demand*(1.-distribution),-.932*limit_r,.957*limit_r)
 	var available_f=sqrt(maxf(0.,limit_f*limit_f-fx*fx))
 	var available_r=sqrt(maxf(0.,limit_r*limit_r-rx*rx))
+	if skid_after_hit:
+		slide_after_hit(b,dt,tofront,torear,available_f,available_r)
+		return
 	var excess_force=maxf(0.,absf(front)-available_f)+maxf(0.,absf(rear)-available_r)
 	saturation=lerpf(saturation,excess_force/grip,1.-exp(-dt*17.))
 	front=clampf(front,-available_f,available_f)
@@ -258,8 +316,24 @@ func tires(b,v:float,dt:float):
 	var yaw_acc=(front*cos(lock)*tofront-rear*torear)/inertia
 	var slip=clampf(absf(a_front)+absf(a_rear)-.099+.39*saturation,0.,.53)
 	slide=lerpf(slide,stable*slip,1.-exp(-dt*8.))
-	angular=lerpf(lerpf(angular,desired,1.-exp(-dt*31.)),angular+yaw_acc*dt,stable)
-	lateral=lerpf(lerpf(lateral,desired*rear_dist,1.-exp(-dt*26.)),lateral+dt*(acc-angular*v),stable)
+	# Beim Rangieren verläuft die Geschwindigkeit entlang des Rollbogens.
+	# Die Projektion im Trägheitsmaß nimmt die Drehenergie aus der Bewegung.
+	var curve=tan(lock)/wheelbase
+	var cross=curve*rear_dist
+	var roll_v=(b.speed+lateral*cross+angular*curve*inertia)/(1.+cross*cross+curve*curve*inertia)
+	if b.speed*roll_v<=0.:roll_v=0.
+	var relax=1.-exp(-dt*29.)
+	var guided=Vector2(b.speed,lateral).lerp(Vector2(roll_v,roll_v*cross),relax)
+	var guided_yaw=lerpf(angular,roll_v*curve,relax)
+	# Die Kraft am gelenkten Vorderrad wirkt quer zum Rad, also auch in
+	# Fahrzeuglängsrichtung. Die Achsen drehen sich im selben Zeitschritt mit.
+	var new_yaw=angular+yaw_acc*dt
+	var rolling_speed=Vector2(b.speed-front*sin(lock)*dt,lateral+acc*dt)
+	rolling_speed=rolling_speed.rotated(-dt*.5*(angular+new_yaw))
+	var blend=guided.lerp(rolling_speed,stable)
+	b.speed=blend.x
+	lateral=blend.y
+	angular=lerpf(guided_yaw,new_yaw,stable)
 	# Leichte Stabilitätskontrolle bei Lastwechseln.
 	var excess=maxf(0.,absf(angular)-maxf(.39,absf(desired)+.055))
 	angular=move_toward(angular,desired,dt*excess*(3.46 if b.handbrake else 8.76))
@@ -312,6 +386,8 @@ func bounce(b,n:Vector2,depth:float,hit:Vector2,other=null,curb:=false):
 		var spin=(b.car_pos+point-other.pos).cross(pushed)/other.moment
 		b.traffic.contact.shove(other,pushed,spin)
 	angular=clampf(angular+point.cross(change)/inertia,-1.06,1.06)
+	if not curb and intensity>.55 and absf(motion.dot(right)-angular*rear_dist)>1.08:
+		skid_after_hit=true
 	if intensity>.48:
 		contact_wait=.216
 		var strength=clampf(intensity/10.,0.,1.)
@@ -452,6 +528,13 @@ func suspension(dt:float,v:float):
 	kick*=exp(-dt*6.73)
 	nudge*=exp(-dt*11.41)
 
+# Das eigene Fahrzeug kann stehen, während sich das andere noch bewegt.
+func incoming(b)->bool:
+	for other in b.street_cars:
+		if other.pos.distance_squared_to(b.car_pos)>27.:continue
+		if other.spin!=0. or other.speed!=0. or not other.drift.is_zero_approx():return true
+	return false
+
 func substep(b,wish:Vector2,dt:float):
 	if b.traffic:b.traffic.contact.step(b,dt)
 	scuff*=exp(-dt*7.4)
@@ -459,13 +542,15 @@ func substep(b,wish:Vector2,dt:float):
 	contact_wait=maxf(0.,contact_wait-dt)
 	steering(b,wish.x,dt)
 	var v=engine(b,wish,dt)
+	var before:float=b.speed
 	tires(b,v,dt)
+	v+=.5*(b.speed-before)
 	var mid:float=b.car_angle-.5*angular*dt
 	forward=b.forward(mid)
 	right=b.right(mid)
 	motion=forward*b.speed+right*lateral
 	var start:Vector2=b.car_pos
-	if absf(v)>.001 or absf(lateral)>.001 or contact_wait>.001 or absf(angular)>.001:
+	if absf(v)>.001 or absf(lateral)>.001 or contact_wait>.001 or absf(angular)>.001 or incoming(b):
 		b.car_angle=wrapf(b.car_angle-angular*dt,-PI,PI)
 		b.car_pos+=(forward*v+right*lateral)*dt
 		forward=b.forward(b.car_angle)
@@ -510,6 +595,7 @@ func drive(b,wish:Vector2,dt:float):
 	if protect:
 		b.auto_stop=.38
 		b.stop_cause="Notbremsung · Person"
+	if b.traffic and not b.traffic.contact.loose.is_empty():b.traffic.contact.begin_tick()
 	var n=clampi(ceili(dt*119.99),1,12)
 	for i in n:substep(b,wish,dt/n)
 	b.pos=b.car_pos

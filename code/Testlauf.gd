@@ -72,6 +72,14 @@ func drive(x,z):
 		tick()
 		if b.auto_stop>0. and b.stop_cause!="Notbremsung · Person":break
 	fail("driving to "+str(target))
+func come_to_rest():
+	# Mit dem Pedal anhalten und erst im Stand die Handbremse ziehen.
+	for i in ceili(2./dt):
+		if stopped or absf(b.speed)<.07:break
+		b.commands=Vector2(0.,-signf(b.speed))
+		tick()
+	b.commands=Vector2.ZERO
+
 func give_way(start:float,end:float):
 	b.commands=Vector2.ZERO
 	b.handbrake=true
@@ -109,8 +117,9 @@ func yield_left(x:float,z:float):
 
 func park():
 	if stopped:return
+	come_to_rest()
 	b.handbrake=true
-	wait_for(.49)
+	wait_for(.24)
 	b.handbrake=false
 func task_run(id:int):
 	seed(id+117)
