@@ -2,7 +2,7 @@ extends Control
 # Die Schritte entsprechen den tatsächlich aufgebauten Teilen der Szene.
 const MARKE=preload("res://art/start.png")
 const SCHRIFT=preload("res://fonts/IBMPlexMono-Medium.ttf")
-const TEXT=["Stadt und Straßen", "Fahrzeuge und Personen", "Cockpit und Lack", "Wetter und Beleuchtung", "Außenansicht", "Regen am Tor", "Park und Brunnen", "Ufer und Kanal", "Dienststelle"]
+const TEXT=["Stadt und Straßen", "Fahrzeuge und Personen", "Cockpit und Lack", "Wetter und Beleuchtung", "Außenansicht", "Regen am Tor", "Park und Brunnen", "Spiegelungen im Teich", "Ufer und Kanal", "Wachpult", "Dienstanzeige", "Hauptmenü"]
 var stage:=0
 var renderer:=""
 const HINWEIS=preload("res://fonts/Barlow-Regular.ttf")

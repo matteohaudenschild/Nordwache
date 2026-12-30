@@ -19,6 +19,11 @@ uniform float nummer=0.;
 uniform vec4 lackfarbe : source_color = vec4(0.);
 uniform float blinker=0.;
 uniform bool bewegt=false;
+uniform vec4 scheibe=vec4(0.);
+uniform vec4 quer=vec4(0.);
+uniform float hub=0.;
+uniform vec4 saeule=vec4(0.);
+uniform float drehwinkel=0.;
 uniform bool rueckwaerts=false;
 // x,z = Aufschlagpunkt, zw = maximale Verschiebung in Metern
 uniform vec4 falte=vec4(0.);
@@ -45,13 +50,36 @@ float dent(inout vec3 p, inout vec3 n, vec4 v){
  n=normalize(n+4.*h*bend*dot(n,delta));
  return factor*length(delta)*6.32;
 }
+float glass_curve(float x,float h){
+ float r=x*x;
+ return h*(scheibe.y+h*(scheibe.z+h*scheibe.w))+r*(quer.x+h*quer.y+r*quer.z);
+}
+void blade(inout vec3 p,inout vec3 n,float angle,vec2 origin){
+ float c=cos(angle),s=sin(angle);
+ vec2 a=vec2(p.x-origin.x,origin.y);
+ vec2 b=mat2(vec2(c,s),vec2(-s,c))*a;
+ float previous=glass_curve(p.x,p.y-scheibe.x);
+ p.xy+=(b-a)*vec2(1.,quer.w);
+ p.z+=previous-glass_curve(p.x,p.y-scheibe.x);
+ vec3 axis=vec3(0.,-sqrt(1.-quer.w*quer.w),quer.w);
+ n=n*c+cross(axis,n)*s+axis*(dot(axis,n)*(1.-c));
+}
 void vertex(){
+ bool lenker=UV2.x>=32.;
+ if(lenker && abs(drehwinkel)>.00001){
+  vec3 axis=vec3(0.,saeule.w,sqrt(1.-saeule.w*saeule.w));
+  vec3 q=VERTEX-saeule.xyz;
+  float c=cos(drehwinkel),s=sin(drehwinkel);
+  VERTEX=saeule.xyz+q*c+cross(axis,q)*s+axis*(dot(axis,q)*(1.-c));
+  NORMAL=NORMAL*c+cross(axis,NORMAL)*s+axis*(dot(axis,NORMAL)*(1.-c));
+ }
+ if(UV2.x==25. && hub>.00001)blade(VERTEX,NORMAL,hub,UV);
  schaden=dent(VERTEX,NORMAL,falte);
  schaden+=dent(VERTEX,NORMAL,knick);
  wpos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
  lokal=VERTEX;
- typ=floor(UV2.x+.5);
+ typ=floor(UV2.x+.5)-(lenker?32.:0.);
 }
 vec3 environment_tone(vec3 r,float blur){
  vec2 uv=vec2(atan(r.x,r.z)/TAU+.79,.015+.963*acos(clamp(r.y,-1.,1.))/PI);
@@ -83,13 +111,48 @@ void fragment(){
   float ring=length(UV-.5);
   float letters=max(.0,wall.z-.386);
   float outer=smoothstep(.384,.482,ring);
-  c*=.888+.076*lower+.357*letters-.105*outer-.114*regen;
+  c*=1.067+.166*lower+.638*letters-.146*outer-.114*regen;
   c*=1.+dot(slope,vec2(-1.22,-1.33));
   NORMAL_MAP=vec3(wall.xy,1.);
   NORMAL_MAP_DEPTH=.74;
   rough=.826-.217*regen-.168*letters;
   metal=.025;
   spec=.24;
+ }else if(typ==22. || typ==25.){
+  // Schwarzer Kunststoff der Bügelgriffe und des Wischerarms.
+  c*=.713;
+  e=environment_tone(ref,1.88)*(.08+.122*fr);
+  spec=.283;
+  rough=.561-.111*regen;
+ }else if(typ==26.){
+  // Der Dachhimmel bekommt durch die Seitenfenster indirektes Licht.
+  // Weder Sonnenglanz noch ein heller Himmelsreflex auf dem Innenstoff.
+  rough=.863;
+  spec=.071;
+  float edge=smoothstep(.15,.83,abs(lokal.x));
+  e=nordfarbe(COLOR.rgb)*(.256+.318*edge)*(1.-spaet*.672);
+  c*=.466+.44*edge;
+ }else if(typ==23.){
+  // Der Griff hat lackierte Flanken, eine schmale polierte Fase und
+  // die Unterbrechung zwischen Zylinder und beweglichem Bügel.
+  vec3 env=environment_tone(ref,.734);
+  vec3 base=lackfarbe.a>.5?lackfarbe.rgb:vec3(.764,.812,.867);
+  float inset=1.-smoothstep(.007,.017+fwidth(UV.x)*.5,abs(UV.x-.316));
+  float bevel=smoothstep(.35,.571,UV.y)*(1.-smoothstep(.73,.915,UV.y));
+  float accent=(bauform==1 || dienst)?.72:.41;
+  c=mix(.761*base,c,bevel*accent);
+  c*=1.-.91*inset;
+  rough=.255-.089*bevel;
+  metal=.36+.31*bevel;
+  spec=.403;
+  e=env*(.247+.283*fr+.332*bevel)*(1.-.65*inset);
+ }else if(typ==24.){
+  float diode=.66+.34*abs(sin(lokal.x*346.));
+  e=direction?vec3(3.21,.893,.043)*diode:environment_tone(ref,1.14)*.43;
+  c=direction?vec3(.953,.246,.027):c*diode*.71;
+  metal=.21;
+  rough=.177;
+  spec=.423;
  }else if(typ>=15.){
   // UVs in der jeweiligen Formfläche. Auch Felgen und übernommene
   // Fahrzeuge verwenden denselben Atlas, ohne zusätzliche Zeichenaufrufe.
@@ -148,11 +211,17 @@ void fragment(){
    beads=rain.b*regen*near_view;
   }
   float coat=(.033+.33*fr)*(.53+.47*lower);
-  float reflection=.24+.497*fr+.07*regen;
+  float reflection=.32+.513*fr+.078*regen;
   vec3 env=environment_tone(ref,.69+1.36*(1.-lower));
-  vec4 street=strassenlicht(wpos,ref,spaet,1.08+1.24*(1.-lower));
-  vec3 city=street.rgb*street.rgb*1.034+street.rgb*.19;
-  env=mix(env,city,street.a*(.917-.175*regen));
+  vec4 street=strassenlicht(wpos,ref,spaet,.47+1.07*(1.-lower));
+  vec3 city=street.rgb;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+  // Die lokale Farbaufnahme wurde vom Renderer schon linearisiert.
+  // Vor dem Mischen mit dem HDR-Panorama denselben Helligkeitsraum nutzen.
+  city=sqrt(max(city,vec3(0.)));
+#endif
+  city*=.513+.733*city;
+  env=mix(env,city,street.a*(.953-.097*regen));
   float lum=dot(c,vec3(.247,.615,.138));
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
   lum=sqrt(max(0.,lum));
@@ -162,24 +231,40 @@ void fragment(){
   c*=mix(1.,.814,smoothstep(.563,.93,lum));
   c*=mix(.79,1.,smoothstep(.2,.8,wpos.y));
   c*=.93+.07*smoothstep(-.09,.16,n.y);
-  e=env*reflection*mix(1.,.68,lum)+.026*env.rgb*max(0.,n.y);
-  c*=1.-street.a*(.096+.082*fr);
+  float shoulder=smoothstep(.525,.86,lokal.y)*(1.-smoothstep(.96,1.11,lokal.y));
+  float polish=1.-.185*float(typ==11.);
+  e=env*reflection*mix(1.,.83,lum)*polish*(.907+.153*shoulder)+.029*env.rgb*max(0.,n.y);
+  c*=1.-street.a*(.104+.082*fr);
   e+=.024*vec3(.817,.879,.956)*smoothstep(.05,.81,n.y);
   e+=env*beads*.089;
-  rough=.232-.068*regen-.049*beads;
+  rough=.205-.051*regen-.048*beads;
   float zenith=max(n.y,0.);
   vec3 rim_color=vec3(.67,.756,.926)*(.159*zenith+.068);
   e+=spaet*(rim_color*(.269+c*.972)+vec3(.139,.099,.051)*max(n.x,0.)*(.142+lum*.653));
   c*=1.-.134*(1.-smoothstep(.162,.485,lokal.y));
   // Dachlack und die tiefen, stärker verschmutzten Bereiche reflektieren unterschiedlich.
   rough+=(1.-lower)*.12;
-  spec=.284;
-  metal=.231;
+  spec=.31;
+  metal=.264;
   if(typ==11.){
    // Seidenmatte Folie streut den Glanz der Sonne breiter als der Klarlack.
    rough=.348-.054*regen-.024*beads;
    metal=.065;
    spec=.181;
+  }
+  // Das Blech der Türen bleibt geometrisch getrennt. Bei schmalen
+  // Spalten die bedeckte Fläche eines Pixels statt nur die Mitte verwenden.
+  if(COLOR.a<.874){
+   float px=max(.00001,-VERTEX.z*2.*abs(INV_PROJECTION_MATRIX[1].y)/VIEWPORT_SIZE.y);
+   float range=min(.076,px*.917*inversesqrt(max(.18,abs(dot(ray,n)))));
+   float d=COLOR.a<.002?-.00265:max(.0,(COLOR.a*255.-1.)*.0005);
+   d=min(d,.15-(UV2.x-typ));
+   float edge=smoothstep(-range,range,d+.0053)-smoothstep(-range,range,d);
+   c=mix(c,nordfarbe(vec3(.032,.039,.047)),edge);
+   e*=1.-edge;
+   rough=mix(rough,.64,edge);
+   spec=mix(spec,.19,edge);
+   metal*=1.-edge;
   }
  }else if(typ==2.){
   vec3 env=environment_tone(ref,.85);
@@ -195,6 +280,34 @@ void fragment(){
   NORMAL_MAP_DEPTH=.67;
   rough=.843-regen*.29;
   spec=.19;
+ }else if(typ==4. && abs(lokal.x)<.12 && length(lokal.yz)<.27){
+  // Radkoordinaten, die gebürsteten Ringe drehen sich mit dem Rad.
+  float radius=length(lokal.yz);
+  bool disc=COLOR.r<.386;
+  bool facing=COLOR.r>.664;
+  vec3 env=environment_tone(ref,disc?2.16:(facing?.87:1.88));
+  float stripe=sin(radius*2681.)*(1.-smoothstep(.00045,.00149,fwidth(radius)));
+  float bright=clamp(.431+.61*n.y-.134*n.x,.087,1.);
+  if(disc){
+   float inner=1.-smoothstep(.067,.093,radius);
+   c*=.785-.445*inner+.083*stripe;
+   e=env*(.184+.176*bright)*(1.-.65*inner);
+   rough=.447-.039*stripe;
+   metal=.639;
+   spec=.283;
+  }else if(facing){
+   c*=.798+.062*stripe;
+   e=env*(.308+.374*bright);
+   metal=.819;
+   spec=.415;
+   rough=.217+.034*stripe;
+  }else{
+   c*=.617+.192*bright;
+   e=env*(.108+.22*bright);
+   metal=.672;
+   rough=.319;
+   spec=.337;
+  }
  }else if(typ==4.){
   metal=.783;
   rough=.246;

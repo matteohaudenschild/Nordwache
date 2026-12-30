@@ -5,9 +5,11 @@ var kiez=preload("res://code/Kiez.gd").new()
 var flotte=preload("res://code/Fuhrpark.gd").new()
 var materials := {}
 var lichtplan:ImageTexture
+var desk_ao:ImageTexture
 var patina:ImageTexture
 var wetter=preload("res://code/Wetter.gd").new()
 var obstacles: Array[Rect2] = []
+var crosswalks:Array[Rect2]=[]
 var heights:=PackedFloat32Array()
 # Normal-, Farb- und Kombikarten. Der Faktor berücksichtigt die mittlere
 # Helligkeit des Scans und die in der Geometrie angelegten Farbtöne.
@@ -54,6 +56,9 @@ var night := 0.0
 var world_nodes := {}
 var lamps: Array = []
 var groups=[]
+const PANE=preload("res://code/Fassadenspiegel.gd")
+var facade=PANE.new()
+var booth=PANE.new()
 var fluid=SubViewport.new()
 var reflection=Camera3D.new()
 var previous=Transform3D.IDENTITY
@@ -199,6 +204,11 @@ func set_probe(m:ShaderMaterial):
 func build()->bool:
 	if not load_probe():return false
 	shadow_mat.shader=preload("res://code/Fahrzeugschatten.gdshader")
+	var desk=FileAccess.get_file_as_bytes("res://art/pultlicht.nord")
+	if desk.size()!=1536*320:return false
+	var interior=Image.create_from_data(1536,320,false,Image.FORMAT_R8,desk)
+	interior.generate_mipmaps()
+	desk_ao=ImageTexture.create_from_image(interior)
 	var data=FileAccess.get_file_as_bytes("res://art/licht.nord")
 	var abrasion=FileAccess.get_file_as_bytes("res://art/abrieb.nord")
 	if data.size()!=2048*2048*4 or abrasion.size()!=1024*1024*4:return false
@@ -249,6 +259,14 @@ func build()->bool:
 		if not profile in meshes:return false
 		meshes[profile].surface_set_material(0,flotte.materials.fernlack)
 	scatter(f)
+	# Die Lage kommt aus dem gleichen C++-Aufruf wie die elf weißen Balken.
+	if f.get_length()-f.get_position()>=4:
+		var count=f.get_32()
+		if count*16>f.get_length()-f.get_position():return false
+		for i in count:
+			var center=Vector2(f.get_float(),f.get_float())
+			var size=Vector2(f.get_float(),f.get_float())
+			crosswalks.append(Rect2(center-.5*size,size))
 	kiez.finish_avenues(self)
 	f.close()
 	for key in meshes:
@@ -265,7 +283,8 @@ func build()->bool:
 	for key in ["botschaft","strasse","stadt","park","gruen","hof","detail","umfeld"]:
 		if key in meshes:
 			world_nodes[key]=put(key)
-	put("flagge",Vector3(.93,9.97,6.217))
+	put("wachpult").visibility_range_end=38.
+	put("flagge",Vector3(.93,9.97,6.217)).layers=33
 	var glow:=put("laternen")
 	glow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lamps.append(glow)
@@ -307,16 +326,22 @@ func build()->bool:
 	add_child(fluid)
 	fluid.add_child(reflection)
 	reflection.current=true
-	reflection.cull_mask=36
+	reflection.cull_mask=36|256
 	reflection.near=.145
 	reflection.far=96.
 	for mat in ["wasser","becken","teich"]:materials[mat].set_shader_parameter("bild",fluid.get_texture())
+	facade.setup(self,"fenster",Vector3(7.,8.75,.04),Vector2(22.4,17.5),Vector2i(640,500),.337,false)
+	booth.setup(self,"scheibe",Vector3(10.43,1.84,11.506),Vector2(6.4,2.),Vector2i(512,160),.081,true)
 	add_child(wetter)
 	wetter.build(self)
 	set_time(0.0)
 	return true
 
 func reflect_water(cam:Camera3D,dt:float):
+	var wet_frame=wetter.regen and wetter.timer<=dt
+	var count=facade.shots
+	facade.update(self,cam,dt,wet_frame)
+	booth.update(self,cam,dt,wet_frame or count!=facade.shots)
 	var eye=cam.global_position
 	var gap=absf(eye.z-136.)
 	var away=(136.-eye.z)*cam.global_basis.z.z
@@ -398,6 +423,10 @@ func set_detail(level:int):
 	kiez.detail(level)
 	set_buildings(level)
 	get_viewport().use_occlusion_culling=true
+	booth.hide()
+	booth.view.size=Vector2i(1024,320) if level==2 else Vector2i(416,130)
+	facade.hide()
+	facade.view.size=Vector2i(640,500) if level==2 else Vector2i(384,300)
 	fluid.size=Vector2i(832,468) if level==2 else Vector2i(488,275)
 	for models in close_cars:
 		models[0].visibility_range_end=[14.,22.,32.][level]
@@ -450,6 +479,8 @@ func make_mat(label:String) -> Material:
 		line.shader=preload("res://code/Markierung.gdshader")
 		line.set_shader_parameter("patina",patina)
 		line.set_shader_parameter("licht",lichtplan)
+		line.set_shader_parameter("splitt",preload("res://pbr/asphalt_04_Diffuse.jpg"))
+		line.set_shader_parameter("relief",preload("res://pbr/asphalt_04_nor_gl.jpg"))
 		materials[label]=line
 		return line
 	if label=="fernfarbe":
@@ -457,12 +488,13 @@ func make_mat(label:String) -> Material:
 		city.shader=preload("res://code/Fernsicht.gdshader")
 		materials[label]=city
 		return city
-	if label in ["velours","zierleiste","uniformstoff"]:
+	if label in ["velours","zierleiste","uniformstoff","wurzelholz"]:
 		var panel=ShaderMaterial.new()
 		panel.shader=preload("res://code/Kabine.gdshader")
 		panel.set_shader_parameter("koernung",load("res://pbr/cotton_jersey_nor_gl.jpg") if label=="uniformstoff" else load("res://pbr/leather_white_nor_gl.jpg"))
 		panel.set_shader_parameter("metall",label=="zierleiste")
 		panel.set_shader_parameter("stoff",label=="uniformstoff")
+		panel.set_shader_parameter("holz",label=="wurzelholz")
 		panel.set_shader_parameter("gewebe",preload("res://pbr/cotton_jersey_Diffuse.jpg"))
 		panel.set_shader_parameter("plan",lichtplan)
 		materials[label]=panel
@@ -472,8 +504,32 @@ func make_mat(label:String) -> Material:
 		monitor.shader=preload("res://code/Tacho.gdshader")
 		monitor.set_shader_parameter("bild",load("res://art/"+label+".png"))
 		monitor.set_shader_parameter("bord",label=="bordfunk")
+		monitor.set_shader_parameter("gaenge",preload("res://art/fahrstufe.png"))
 		materials[label]=monitor
 		return monitor
+	if label in ["holz","auflage"]:
+		var veneer=ShaderMaterial.new()
+		veneer.shader=preload("res://code/Furnier.gdshader")
+		var source="wood_table_001" if label=="holz" else "leather_white"
+		veneer.set_shader_parameter("farbe",load("res://pbr/"+source+"_Diffuse.jpg"))
+		veneer.set_shader_parameter("relief",load("res://pbr/"+source+"_nor_gl.jpg"))
+		veneer.set_shader_parameter("arm",load("res://pbr/"+source+"_arm.jpg"))
+		veneer.set_shader_parameter("leder",label=="auflage")
+		veneer.set_shader_parameter("umgebung",desk_ao)
+		materials[label]=veneer
+		return veneer
+	if label=="scheibe":
+		var clear=ShaderMaterial.new()
+		clear.shader=preload("res://code/Schutzglas.gdshader")
+		clear.set_shader_parameter("stadt",load("res://pbr/"+SPIEGEL[0]+".hdr"))
+		clear.set_shader_parameter("abend",load("res://pbr/"+SPIEGEL[1]+".hdr"))
+		materials[label]=clear
+		return clear
+	if label=="funkbild":
+		var lcd=ShaderMaterial.new()
+		lcd.shader=preload("res://code/Handfunk.gdshader")
+		materials[label]=lcd
+		return lcd
 	if label=="bruenierung":
 		var metall=ShaderMaterial.new()
 		metall.shader=preload("res://code/Metall.gdshader")
@@ -534,11 +590,6 @@ func make_mat(label:String) -> Material:
 	if label=="stahl":
 		mat.metallic=.4
 		mat.roughness=.42
-	elif label=="scheibe":
-		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color=Color(1,1,1,.29)
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mat.roughness=.13
 	elif label=="licht" or label=="signal":
 		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	elif label!="base":
@@ -552,7 +603,7 @@ func make_mat(label:String) -> Material:
 			else:
 				mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				mat.alpha_scissor_threshold=.4
-		if label in ["display","leser"]:
+		if label=="leser":
 			mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	materials[label]=mat
 	return mat
@@ -562,7 +613,7 @@ func set_time(t:float):
 	var towards:=Vector3(-.905,.803,.548).lerp(Vector3(.76,.193,.59),t).normalized()
 	sun.look_at_from_position(towards*40.0,Vector3.ZERO)
 	shadow_mat.set_shader_parameter("sonnenseite",towards)
-	for p in ["velours","zierleiste","uniformstoff"]:materials[p].set_shader_parameter("sonnenseite",towards)
+	for p in ["velours","zierleiste","uniformstoff","wurzelholz"]:materials[p].set_shader_parameter("sonnenseite",towards)
 	materials.fernfarbe.set_shader_parameter("sonnenseite",towards)
 	materials.fernfarbe.set_shader_parameter("spaet",t)
 	sun.light_color=Color("ffebce").lerp(Color("ffd3b3"),t)
@@ -573,7 +624,7 @@ func set_time(t:float):
 	sky_mat.set_shader_parameter("sonnenseite",towards)
 	sky_mat.set_shader_parameter("spaet",t)
 	for pool in ["wasser","becken","teich"]:materials[pool].set_shader_parameter("sonnenseite",towards)
-	for key in ["tropfen","fahrbahnfarbe","velours","zierleiste","uniformstoff","instrumente","bordfunk","fenster","stern","autoglas","lack","glasbuero","altglas","wasser","laub","halm","becken","teich","strahl"]:
+	for key in ["tropfen","fahrbahnfarbe","velours","zierleiste","uniformstoff","wurzelholz","instrumente","bordfunk","fenster","scheibe","stern","autoglas","lack","glasbuero","altglas","wasser","laub","halm","becken","teich","strahl"]:
 		if key in materials: materials[key].set_shader_parameter("spaet",t)
 	for key in PHOTOS:
 		if key in materials:materials[key].set_shader_parameter("spaet",t)

@@ -14,6 +14,7 @@ var direction=Vector3.ZERO
 var hit:Dictionary={}
 var distance:=0.
 var marks=[]
+var movable_glass={}
 var particles=[]
 var stamp:StandardMaterial3D
 var stamp_quad:QuadMesh
@@ -65,6 +66,7 @@ func reset():
 	for n in marks:
 		if is_instance_valid(n):n.queue_free()
 	for n in particles:n[0].queue_free()
+	movable_glass.clear()
 	marks.clear()
 	particles.clear()
 
@@ -88,7 +90,7 @@ func mesh_probe(mesh:Mesh,key:String,tf:Transform3D,owner3d):
 	var q=ray_triangles(mesh,tf)
 	if not q.is_empty():closest(q.position,q.normal,key,owner3d)
 
-func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.,rider=null):
+func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.,rider=null,paint=null):
 	var mesh=obj.mesh
 	var tf=obj.global_transform
 	if mesh.get_surface_count()<2 or mesh.surface_get_material(1)!=k.flotte.materials.getoent:
@@ -96,12 +98,11 @@ func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.,rider=null):
 		return
 	if mesh not in bodies:
 		var shell=ArrayMesh.new()
-		var pane=ArrayMesh.new()
+		var pane=preload("res://code/Scheibenkontakt.gd").new(mesh.surface_get_arrays(1))
 		shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,mesh.surface_get_arrays(0))
-		pane.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,mesh.surface_get_arrays(1))
 		bodies[mesh]=[shell,pane]
 	mesh_probe(bodies[mesh][0],obj.name,tf,obj)
-	var window=ray_triangles(bodies[mesh][1],tf)
+	var window=bodies[mesh][1].probe(tf,point,finish,paint)
 	if not window.is_empty() and direction.dot(window.normal)>0.:window.normal=-window.normal
 	if sweep==0. and (actor or rider):
 		# Die Sitzreihenfolge darf den Treffer nicht entscheiden. Auch die
@@ -119,16 +120,18 @@ func vehicle_probe(obj:MeshInstance3D,actor=null,sweep:=0.,rider=null):
 		if nearest:
 			closest(point+direction*reach,-direction,"insasse",nearest,nearest)
 			if not window.is_empty() and hit.get("person")==nearest and point.distance_to(window.position)<distance:
-				hit["fenster"]=[obj,window.position,window.normal]
+				hit["fenster"]=[obj,window.position,window.normal,window.get("heber")]
 			return
-	if not window.is_empty():closest(window.position,window.normal,"glas",obj)
+	if not window.is_empty():
+		closest(window.position,window.normal,"glas",obj)
+		if window.has("heber") and hit.get("node")==obj and hit.name=="glas":hit["heber"]=window.heber
 
 func moving_vehicle(car,sweep:float):
 	var obj=car.model
 	if not obj.is_visible_in_tree() or car==s.traffic.active:return
 	var tf=obj.global_transform
 	if (tf*obj.get_aabb()).intersects_segment(point,finish)==null:return
-	vehicle_probe(obj,car.driver,sweep,car.passenger)
+	vehicle_probe(obj,car.driver,sweep,car.passenger,car.finish)
 	if car.detail:
 		for wheel in car.wheels:
 			if (wheel.global_transform*wheel.get_aabb()).intersects_segment(point,finish)!=null:
@@ -152,7 +155,7 @@ func cast(origin:Vector3,aim:Vector3,reach:float,sweep:=0.) -> Dictionary:
 	for obj in movable:
 		if not obj.is_visible_in_tree():continue
 		if (obj.global_transform*obj.get_aabb()).intersects_segment(point,finish)==null:continue
-		if obj.mesh.get_surface_count()>=2:vehicle_probe(obj)
+		if obj.mesh.get_surface_count()>=2:vehicle_probe(obj,null,sweep,null,s.traffic.active.finish if obj==b.body else null)
 		else:mesh_probe(obj.mesh,obj.name,obj.global_transform,obj)
 	for x in often:
 		if x[2].intersects_segment(point,finish)==null:continue
@@ -172,9 +175,10 @@ func cast(origin:Vector3,aim:Vector3,reach:float,sweep:=0.) -> Dictionary:
 		else:mesh_probe(k.meshes[x[0]],x[0],x[1],self)
 	return hit
 
-func chip(parent:Node3D,p:Vector3,n:Vector3,wide:bool):
+func chip(parent:Node3D,p:Vector3,n:Vector3,wide:bool,window=null):
 	if marks.size()>=52:
 		var old=marks.pop_front()
+		movable_glass.erase(old)
 		if is_instance_valid(old):old.queue_free()
 	var m=MeshInstance3D.new()
 	m.mesh=fracture if wide else stamp_quad
@@ -184,6 +188,27 @@ func chip(parent:Node3D,p:Vector3,n:Vector3,wide:bool):
 	var sz=randf_range(.083,.122) if not wide else randf_range(.148,.215)
 	m.global_transform=Transform3D(Basis.looking_at(-n,up).rotated(n,randf()*TAU).scaled(Vector3.ONE*sz),p+n*.008)
 	marks.append(m)
+	if wide and window:
+		window.append(m.position)
+		window.append(sz)
+		window.append(m.basis)
+		window.append(window[3])
+		movable_glass[m]=window
+
+func move_glass():
+	for m in movable_glass:
+		var v=movable_glass[m]
+		var drop:float=v[0].open[v[1]]*v[2]
+		if drop==v[8]:continue
+		v[8]=drop
+		var rest:Vector3=v[5]
+		var delta:float=drop-v[3]
+		# Seitenscheiben wandern beim Senken leicht nach außen.
+		var slope:float=.118 if v[2]>.5 else (.342 if v[2]>.35 and v[2]<.37 else .19)
+		m.position=rest+Vector3(signf(rest.x)*slope,-1.,.0)*delta
+		var edge=clampf((m.position.y-v[4])/(v[6]*.54),.0,1.)
+		m.visible=edge>.01
+		if m.visible:m.basis=v[7].scaled(Vector3.ONE*edge)
 
 func particle(key:String,p:Vector3,v:Vector3,duration:float):
 	if particles.size()>72:return
@@ -193,6 +218,7 @@ func particle(key:String,p:Vector3,v:Vector3,duration:float):
 	if v.length()>.02:m.look_at(p+v,Vector3.UP if abs(v.normalized().y)<.98 else Vector3.RIGHT)
 	particles.append([m,v,duration,key])
 func tick(dt:float):
+	if not movable_glass.is_empty():move_glass()
 	for j in range(particles.size()-1,-1,-1):
 		var p=particles[j]
 		p[2]-=dt
@@ -218,7 +244,7 @@ func execute(impact:Dictionary,is_baton:bool,eye:Vector3) -> String:
 	var n:Vector3=impact.normal
 	if impact.has("fenster") and not is_baton:
 		var pane=impact.fenster
-		chip(pane[0],pane[1],pane[2],true)
+		chip(pane[0],pane[1],pane[2],true,pane[3] if pane.size()>3 else null)
 	if impact.person!=null:
 		if not impact.person.dead:s.alarm(impact.person,26 if is_baton else 43,eye)
 		return "treffer"
@@ -228,7 +254,7 @@ func execute(impact:Dictionary,is_baton:bool,eye:Vector3) -> String:
 		for j in 7:particle("staub",at,Vector3(randf_range(-.71,.71),randf_range(.731,2.14),randf_range(-.64,.64)),randf_range(.14,.41))
 		return "stein"
 	if not is_baton and label!="baum" and impact.distance<85.:
-		chip(impact.node,at,n,label=="glas")
+		chip(impact.node,at,n,label=="glas",impact.get("heber"))
 	if impact.distance<58.:
 		for j in (2 if is_baton else 6):
 			var spread=Vector3(randf_range(-1.,1.),randf_range(-1.,1.),randf_range(-.91,.91))

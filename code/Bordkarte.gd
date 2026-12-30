@@ -89,6 +89,10 @@ func refresh(dt:float):
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 func local_pt(world:Vector2)->Vector2:
 	return CENTER+(world-at).rotated(compass)*zoom
+func trip(meters:float)->String:
+	if meters<999.5:return str(roundi(meters))+" m"
+	return ("%.2f km" % (meters*.001)).replace(".",",")
+
 func _draw():
 	if not atlas or not atlas.atlas:return
 	draw_rect(Rect2(Vector2.ZERO,RES),INK)
@@ -119,11 +123,12 @@ func _draw():
 	draw_string(FACE,Vector2(20,36),header,HORIZONTAL_ALIGNMENT_LEFT,289,30,ROUTE if following else LIGHT)
 	draw_string(MONO,Vector2(320,35),s.clock_text(),HORIZONTAL_ALIGNMENT_LEFT,110,27,TEAL)
 	draw_rect(Rect2(0,234,448,32),INK)
-	var status="ZIEL MIT M WÄHLEN" if s.free_mode else "STREIFE"
+	var status="M   ZIEL" if s.free_mode else "STREIFE"
 	if following:
 		status=s.pin_name.to_upper() if s.free_mode else "MELDESTELLE"
-	draw_string(FACE,Vector2(18,258),status,HORIZONTAL_ALIGNMENT_LEFT,331,21,LIGHT)
-	draw_string(MONO,Vector2(333,258),str(roundi(remaining))+" m" if following else "BERLIN",HORIZONTAL_ALIGNMENT_RIGHT,93,20,TEAL)
+	var footer=str(roundi(remaining))+" m" if following else trip(b.odometer)
+	draw_string(FACE,Vector2(103,258),status,HORIZONTAL_ALIGNMENT_LEFT,182,21,LIGHT)
+	draw_string(MONO,Vector2(280,258),footer,HORIZONTAL_ALIGNMENT_RIGHT,151,21,TEAL)
 	var north=Vector2.UP.rotated(compass)
 	draw_circle(Vector2(410,91),22.,INK)
 	draw_line(Vector2(410,91)-north*11.,Vector2(410,91)+north*13.,TEAL,4.,true)

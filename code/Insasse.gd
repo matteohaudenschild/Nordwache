@@ -5,15 +5,8 @@ const SEATS={
 	"dienst":Vector3(-.368,.537,.204),"0":Vector3(-.368,.537,.204),
 	"1":Vector3(-.365,.539,.155),"2":Vector3(-.37,.527,.251),
 	"3":Vector3(-.373,.657,.215),"4":Vector3(-.485,.818,-.876)}
-# Die Lenkradmitten kommen aus den Drehpunkten der glTF-Modelle.
-# Die beiden letzten Werte bilden Griffradius und Neigung der Lenksäule ab.
-const COLUMN={
-	"dienst":[Vector3(-.37,.93,-.117),.174,.342],
-	"0":[Vector3(-.37,.93,-.117),.174,.342],
-	"1":[Vector3(-.352,.904,-.117),.165,.342],
-	"2":[Vector3(-.352,.882,.015),.165,.342],
-	"3":[Vector3(-.348,1.,-.15),.165,.342],
-	"4":[Vector3(-.43,1.18,-1.153),.185,.643]}
+const RIM=preload("res://code/Lenksaeule.gd")
+const COLUMN=RIM.COLUMN
 var passenger:=false
 var column:Array=[]
 var suit
@@ -32,14 +25,18 @@ func strap(side:float,key:String)->ArrayMesh:
 	var offset=Vector3(seat.x*side,seat.y,seat.z)
 	# Ausladende Winterjacken brauchen an der Außenschulter mehr Spiel.
 	var padding:=.032 if signed_id==2 else (.014 if signed_id%2==0 else .0)
+	var start:Vector3=PILLARS[key]-offset
+	var shoulder:=Vector3(.151,.475,-.085-padding)
 	var path=[
-		PILLARS[key]-offset,Vector3(.151,.475,-.085-padding),Vector3(.111,.417,-.128-padding),
+		start,start.lerp(shoulder,.18)+Vector3(-.011,-.007,.001),
+		start.lerp(shoulder,.68)+Vector3(.006,.011,-.006),
+		shoulder,Vector3(.134,.451,-.112-padding),Vector3(.111,.417,-.128-padding),
 		Vector3(.03,.325,-.156-padding),Vector3(-.049,.241,-.149-padding),
 		Vector3(-.126,.144,-.125-padding),Vector3(-.169,.071,-.073-padding),
 		Vector3(-.19,.014,.032)]
 	var joints=PackedInt32Array()
 	var weights=PackedFloat32Array()
-	var strength=[0.,.78,1.,1.,.72,.23,.0,.0]
+	var strength=[0.,.093,.439,.78,.901,1.,1.,.72,.23,.0,.0]
 	var inv:Transform3D=suit.transform.affine_inverse()
 	var verts=PackedVector3Array()
 	var colors=PackedColorArray()
@@ -56,7 +53,7 @@ func strap(side:float,key:String)->ArrayMesh:
 			verts.append(inv*(seat+Vector3(v.x*side,v.y,v.z)))
 			joints.append_array(PackedInt32Array([0,2,0,0]))
 			weights.append_array(PackedFloat32Array([1.-strength[i],strength[i],0.,0.]))
-			var c=Color("20272d") if absf(coord)<.021 else Color("4d575e")
+			var c=Color("2a2d32") if absf(coord)<.021 else Color("3c4047")
 			colors.append(c if i!=path.size()-2 else Color("32393d"))
 		if i>0:
 			for m in 3:
@@ -102,6 +99,7 @@ func strap(side:float,key:String)->ArrayMesh:
 	var fabric=StandardMaterial3D.new()
 	fabric.cull_mode=BaseMaterial3D.CULL_DISABLED
 	fabric.vertex_color_use_as_albedo=true
+	fabric.vertex_color_is_srgb=true
 	fabric.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	form.surface_set_material(0,fabric)
 	restraints[code]=form
@@ -114,6 +112,10 @@ var phase:=0.
 var interval:=0.
 var seat:=Vector3.ZERO
 var player:=false
+var respond:=false
+var acknowledge:=.0
+var attention:=Vector2.ZERO
+var gaze_step:=.0
 var world
 var last_light:=-1
 var previous_speed:=INF
@@ -153,11 +155,14 @@ func cabin_light():
 		var base=m.surface_get_material(i)
 		var key=Vector2i(signed_id*10+i,light)
 		if not cabin_materials.has(key):
-			var material:StandardMaterial3D=base.duplicate()
-			material.emission_enabled=true
-			material.emission=Color.BLACK
-			material.emission_texture=base.albedo_texture
-			material.emission_energy_multiplier=[.031,.189,.251][light]*(.736 if i==1 else 1.)
+			var material=base.duplicate()
+			if material is ShaderMaterial:
+				material.set_shader_parameter("streulicht",[.002,.093,.132][light])
+			else:
+				material.emission_enabled=true
+				material.emission=Color.BLACK
+				material.emission_texture=base.albedo_texture
+				material.emission_energy_multiplier=[.023,.137,.186][light]
 			cabin_materials[key]=material
 		suit.actor.set_surface_override_material(i,cabin_materials[key])
 
@@ -172,6 +177,10 @@ func brace(dt:float,speed:float,across:float):
 	previous_speed=speed
 
 func place(key:String):
+	attention=Vector2.ZERO
+	respond=false
+	acknowledge=.0
+	gaze_step=.0
 	previous_speed=INF
 	inertia=Vector2.ZERO
 	sway_rate=Vector2.ZERO
@@ -185,6 +194,10 @@ func place(key:String):
 	belt.mesh=strap(1. if passenger else -1.,key)
 	pose(0.)
 func reset():
+	attention=Vector2.ZERO
+	respond=false
+	acknowledge=.0
+	gaze_step=.0
 	vitality=100.
 	previous_speed=INF
 	inertia=Vector2.ZERO
@@ -204,17 +217,23 @@ func tick(dt:float,d:float,heading:float,speed:=0.,across:=0.):
 	brace(dt,speed,across)
 	interval-=dt
 	phase+=dt
+	gaze_step+=dt
 	recoil=maxf(0.,recoil-dt*3.86)
 	if dead:down=minf(1.,down+dt*1.638)
 	if interval>0.:return
 	interval=0. if d<17. else (.032 if d<125. else .114)
 	cabin_light()
 	suit.set_tier(0 if d<17. else (1 if d<96. else 2))
+	var goal=Vector2.ZERO
+	if suit.tier==0 and respond and not player and not dead and absf(speed)<.72:
+		goal=suit.facing(4.44,true)
+	attention=attention.lerp(goal,1.-exp(-minf(.072,gaze_step)*6.62))
+	gaze_step=.0
 	pose(heading)
 func grip(side:float,heading:float)->Vector3:
 	var z:float=column[2]
-	var theta:=clampf(heading*1.66,-.934,.934)
-	var angle:=.147-side*theta
+	var turn=-heading*RIM.GEAR
+	var angle:=.147+side*RIM.hold(turn,side)
 	var wheel_axis=Vector3(0.,sqrt(1.-z*z),-z)
 	return column[0]+(Vector3.RIGHT*side*cos(angle)+wheel_axis*sin(angle))*column[1]
 
@@ -258,7 +277,15 @@ func pose(heading:float):
 	suit.rotate_joint(1,-.076+.28*fall-.069*recoil+.22*shift.x,0.,.04*fall-.22*shift.y)
 	suit.rotate_joint(2,.034+weight+.187*fall+.35*shift.x,-.04*heading,.16*fall-.36*shift.y)
 	suit.rotate_joint(3,.045+weight+.169*fall+.33*shift.x,.072*heading,-.213*fall-.31*shift.y)
-	suit.rotate_joint(4,-.062+.017*sin(phase*1.86)+fall*.545-.214*recoil+.136*shift.x,gaze+.34*fall,.084*recoil-.18*fall-.165*shift.y)
+	var turn=attention*(1.-fall)
+	var attentive=clampf(absf(turn.x)*1.75+absf(turn.y),.0,1.)
+	var yaw=lerpf(gaze,.0,attentive)+turn.x*.838+.34*fall
+	var tilt=-.039+.017*sin(phase*1.86)+fall*.545-.214*recoil+.136*shift.x-turn.y*.697
+	var nod=.0
+	if not dead and acknowledge>.0:
+		nod=sin(PI*smoothstep(.43,1.08,acknowledge))-.39*sin(PI*smoothstep(1.08,1.58,acknowledge))
+	suit.rotate_joint(4,tilt+.156*nod,yaw,.084*recoil-.18*fall-.165*shift.y)
+	suit.glance(phase,Vector2(turn.x*.182+.083*heading,turn.y*.298-.029),recoil,fall,attention.length())
 	for i in 2:
 		var j=5+i*6
 		var s=float(i*2-1)

@@ -5,6 +5,7 @@ uniform sampler2D koernung:hint_normal,filter_linear_mipmap,repeat_enable;
 uniform vec4 farbton:source_color=vec4(.708,.82,.863,1.);
 uniform bool metall=false;
 uniform bool stoff=false;
+uniform bool holz=false;
 uniform sampler2D gewebe: source_color,filter_linear_mipmap,repeat_enable;
 uniform float spaet=0.0;
 uniform float regen=0.0;
@@ -52,6 +53,12 @@ void fragment(){
   base+=vec3(.082,.117,.134)*stitching;
   base*=1.-.219*(1.-smoothstep(.004,.016,hem));
   sheen*=.592;
+ }
+ if(holz){
+  float fibre=local.y*496.+5.6*sin(local.x*7.31+.938*sin(local.y*81.))+2.6*cos(local.x*11.163);
+  float rings=.91+.094*sin(fibre)+.058*sin(fibre*2.7+4.*micro.y)+micro.x*.1;
+  base*=rings*vec3(1.08,.939,.849);
+  sheen+=vec3(.37,.324,.27)*pow(max(.0,r.y),6.)*.29;
  }
  if(metall){
   float band=sin(9.86*r.y+r.x*2.7)*.5+.5;

@@ -111,11 +111,12 @@ func approach(c,request:float,wet:bool)->float:
 	var front=left-c.extent
 	if front<17.5 and left>5.85-next.length:c.indication=next.turn
 	if left<0.:return request
-	if occupied==next.cell:return request
-	if next.light>=0:
+	if next.light>=0 and front>=0.:
 		var colour=lights.state(next.light)
-		if colour in [lights.ROT,lights.ROTGELB]:return request
-		if colour==lights.GELB and request<c.requested and front>.0:return request
+		if colour in [lights.ROT,lights.ROTGELB] or (colour==lights.GELB and c.yellow!=1):
+			if occupied==next.cell:release(c)
+			return request
+	if occupied==next.cell:return request
 	if reservations.get(next.cell,0)&next.mask:
 		var brake=5.56 if wet else 6.92
 		return minf(request,sqrt(maxf(0.,brake*(front-.774))))

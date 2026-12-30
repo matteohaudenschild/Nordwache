@@ -7,6 +7,9 @@ var range_center:=5.
 var range_right:=5.
 var scan_delay:=0.
 var previous:=false
+var front:=false
+var scan_front:=false
+var model:=""
 var last_turn:=0.
 var closest:=5.
 
@@ -76,8 +79,8 @@ func measure(start:Vector2,travel:Vector2,radius:float,rect:Rect2,best:float)->f
 			if near>far:return best
 	return near
 
-func scan(b,offset:float)->float:
-	var travel:Vector2=-b.forward(b.car_angle)
+func scan(b,offset:float,ahead:=false)->float:
+	var travel:Vector2=b.forward(b.car_angle) if ahead else -b.forward(b.car_angle)
 	var orig=b.car_pos+offset*b.right(b.car_angle)+travel*b.motor.half_length
 	var radius:float=b.motor.half_width/3.+.013
 	var limit=5.
@@ -97,6 +100,14 @@ func scan(b,offset:float)->float:
 func update(b,dt:float):
 	var enabled:bool=b.driving and b.motor.gear<0
 	var display=b.k.materials.bordfunk
+	var creep=b.driving and not enabled and absf(b.speed)<(2.94 if scan_front else 2.48)
+	if creep!=scan_front or model!=b.car_key:
+		scan_front=creep
+		model=b.car_key
+		scan_delay=0.
+	if front and not creep:
+		front=false
+		display.set_shader_parameter("vorne",false)
 	if previous!=enabled:
 		previous=enabled
 		display.set_shader_parameter("zurueck",enabled)
@@ -104,18 +115,22 @@ func update(b,dt:float):
 			display.set_shader_parameter("abmessungen",Vector3(b.motor.half_width,b.motor.wheelbase,b.motor.half_length+.08-b.motor.rear_dist))
 			b.mirror_wait=0.
 		scan_delay=0.
-	if not enabled:
+	if not enabled and not creep:
 		closest=5.
 		return
-	if absf(b.motor.lock-last_turn)>.003:
+	if enabled and absf(b.motor.lock-last_turn)>.003:
 		last_turn=b.motor.lock
 		display.set_shader_parameter("lenkung",last_turn)
 	scan_delay-=dt
 	if scan_delay>0.:return
 	scan_delay=.071
 	collect(b,b.car_pos)
-	range_left=scan(b,-(2./3.)*b.motor.half_width)
-	range_right=scan(b,(2./3.)*b.motor.half_width)
-	range_center=scan(b,0.)
+	range_left=scan(b,-(2./3.)*b.motor.half_width,creep)
+	range_right=scan(b,(2./3.)*b.motor.half_width,creep)
+	range_center=scan(b,0.,creep)
 	closest=minf(range_left,minf(range_right,range_center))
-	display.set_shader_parameter("abstand",Vector3(range_left,range_center,range_right))
+	var show=creep and closest<(1.99 if front else 1.61)
+	if show!=front:
+		front=show
+		display.set_shader_parameter("vorne",front)
+	if enabled or front:display.set_shader_parameter("abstand",Vector3(range_left,range_center,range_right))

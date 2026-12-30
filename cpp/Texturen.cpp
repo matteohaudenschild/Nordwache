@@ -77,6 +77,7 @@ struct Canvas{
  }
 };
 #include "Flotte.hpp"
+#include "Tasten.hpp"
 void signs(){
  int blue=0x005666,night=0x102837,ivory=0xf5ebca,yellow=0xf5c15f;
  {Canvas p(1024,432);p.logo(512,205,284);p.save(L"logo");}
@@ -110,13 +111,63 @@ void signs(){
  {Canvas p(512,512,0x103246);p.fill(0x00767a,0,0,512,125);p.label(L"WACHRUNDE",0xffffff,256,61,420,74);
   for(int i=0;i<3;i++){Pen a(color(0x8fe7ce),17);int r=57+46*i;p.g.DrawArc(&a,156-r,300-r,r*2,r*2,-45,90);}
   p.ellipse(0xffffff,156,300,17,17);p.label(L"NFC",0xdce9e8,402,438,114,64);p.save(L"leser");}
- {Canvas p(512,512,0x1e58a0);p.label(L"P",0xffffff,256,235,281,508);p.save(L"park");}
- {Canvas p(256,256,0xffffff);p.ring(0xb72c2b,22,128,128,114,114);p.label(L"20",0x18202b,128,126,150,158);p.save(L"tempo");}
+ // Die Konturen der Ziffern und das P sind als skalierbare Pfade gezeichnet.
+ {Canvas p(512,512,0xf5f6ef);
+  GraphicsPath frame;
+  for(int i=0;i<4;i++)frame.AddArc(REAL(i==1||i==2?456:13),REAL(i>=2?456:13),43.f,43.f,REAL(180+90*i),90.f);
+  frame.CloseFigure();
+  SolidBrush blueSign(color(0x07549b)),light(color(0xfafbf6));
+  p.g.FillPath(&blueSign,&frame);
+  GraphicsPath letter;
+  letter.AddLine(165,414,165,94);letter.AddLine(165,94,274,94);
+  letter.AddBezier(274,94,410,94,408,289,275,289);
+  letter.AddLine(275,289,221,289);letter.AddLine(221,289,221,414);
+  letter.CloseFigure();letter.StartFigure();
+  letter.AddLine(221,144,272,144);letter.AddBezier(272,144,334,144,334,238,272,238);
+  letter.AddLine(272,238,221,238);letter.CloseFigure();
+  p.g.FillPath(&light,&letter);
+  p.save(L"park");
+  p.g.Clear(color(0xf5f6ef));p.g.FillPath(&blueSign,&frame);
+  p.poly(0xfcfcf6,{{256,47},{472,440},{40,440}});
+  constexpr int black=0x141819;
+  p.ellipse(black,273,197,22,22);
+  p.poly(black,{{245,216},{267,218},{282,244},{290,273},{335,290},{327,308},{270,288},{264,261},{254,299},{296,324},{311,379},{284,379},{274,343},{221,315},{210,302},{226,250},{200,271},{184,304},{166,296},{185,255}});
+  p.poly(black,{{218,315},{243,329},{190,379},{153,379}});
+  for(int n=-2;n<=2;n++){
+   float dx=70.f*n;
+   p.poly(black,{{237+dx,392},{275+dx,392},{279+dx*1.12f,425},{233+dx*1.12f,425}});
+  }
+  p.save(L"ueberweg");}
+ {Canvas p(1024,1024,0xf7f8f2);
+  p.ring(0xca1828,114,512,512,443,443);
+  Pen digit(color(0x141819),67.f);
+  GraphicsPath two,zero;
+  SolidBrush ink(color(0x141819));
+  two.AddBezier(243,448,243,284,491,281,491,448);
+  two.AddBezier(491,448,491,514,442,541,357,626);
+  two.AddLine(357,626,495,626);two.AddLine(495,626,495,693);
+  two.AddLine(495,693,243,693);two.AddLine(243,693,243,632);
+  two.AddBezier(243,632,373,506,424,473,424,443);
+  two.AddBezier(424,443,424,373,310,371,310,448);
+  two.CloseFigure();p.g.FillPath(&ink,&two);
+  zero.AddArc(566.f,357.f,182.f,181.f,180.f,180.f);
+  zero.AddArc(566.f,479.f,182.f,181.f,0.f,180.f);
+  zero.CloseFigure();p.g.DrawPath(&digit,&zero);
+  p.save(L"tempo");}
  {Canvas p(256,256,night);p.ring(0xb2b399,5,128,128,112,112);p.label(L"SN",ivory,128,115,148,121);p.fill(0xec4341,65,161,126,12);p.save(L"lenker");}
- {Canvas p(1024,512,0x0f2431);
-  p.label(L"NORD   /   LEITSTELLE",0x9de8db,246,52,364,42);p.line(0x417e87,2,48,100,982,100);
-  for(int i=0;i<7;i++){p.fill(i==3?yellow:0x5fdbc6,64,143+i*44,18,18);p.fill(0x5d828c,102,146+i*44,rf(170,403),13);}
-  for(int i=0;i<50;i++)p.fill(0x42978e,621+i*7,289,4,rf(-110,110));p.save(L"display");}
+ // Der alte Platzhalter verbrauchte 57 Werte. Die nachfolgenden
+ // Zufallsmuster der übrigen Materialien bleiben unverändert.
+ rnd.discard(57);
+ {constexpr int pitch=80;
+  Canvas p(int(Tasten::w*pitch),int(Tasten::h*pitch),0x2b3136);
+  Tasten::each([&](float x,float y,float width,const wstring& text){
+   auto surface=text==L"Esc"?0xbb3430:text==L"↵"||y==3.5f&&x>13?0x00737e:0x343b42;
+   p.fill(surface,x*pitch,y*pitch,width*pitch,pitch);
+   if(text==L" ")return;
+   float n=float(text.size());
+   p.label(text,0xf5f8f6,(x+width*.5f)*pitch,(y+.5f)*pitch,min(50.f*width,n*22.f),n<3.f?38.f:28.f,L"Segoe UI");
+  });
+  p.save(L"display");}
 }
 void ornaments(){
  Canvas p(512,512);

@@ -142,7 +142,7 @@ func update(dt:float):
 			own.rotation=-b.car_angle if b.driving else -b.yaw
 			own.scale=Vector2.ONE*ratio
 		else:own.visible=false
-		var token=[s.duty,s.phase,s.guest_index,s.scans.count(true),s.clock_text(),s.day,s.score,s.small_open,s.big_open,s.drive_i,s.prompt(),target,b.driving,b.cockpit,b.indicators.active,b.indicators.blind,minimap.visible,b.torch_on,b.lights,b.handbrake,b.motor.gear,b.car_key,roundi(b.speed*3.6),b.auto_stop>0.,s.outside(),s.in_booth(),s.van_blocked,s.ort() if s.free_mode else "",s.objective() if s.free_mode else "",g.kit.tool,g.kit.bullets,g.kit.loading>0.,b.zoom,Engine.get_frames_per_second() if g.show_fps else 0]
+		var token=[s.duty,s.phase,s.guest_index,s.scans.count(true),s.clock_text(),s.day,s.score,s.small_open,s.big_open,s.drive_i,s.prompt(),target,b.driving,b.cockpit,b.indicators.active,b.indicators.blind,minimap.visible,b.torch_on,b.lights,b.handbrake,b.motor.gear,b.car_key,roundi(b.speed*3.6),b.auto_stop>0.,s.outside(),s.in_booth(),s.van_blocked,s.ort() if s.free_mode else "",s.objective() if s.free_mode else "",g.kit.tool,g.kit.bullets,g.kit.loading>0.,b.zoom,Engine.get_frames_per_second() if g.show_fps else 0,g.performance.step if g.show_fps else 0]
 		if token!=previous or s.scanning or g.kit.loading>0.:
 			previous=token
 			queue_redraw()
@@ -496,6 +496,7 @@ func pause_panel():
 			["Mausgeschwindigkeit","sens","%d %%"%int(round(b.sens*100))],
 			["Lautstärke","vol","%d %%"%int(round(g.sound.volume*100))],
 			["Grafik","quality",["Schnell","Ausgewogen","Fein"][g.quality]],
+			["3D-Auflösung","scale",g.performance.label()],
 			["Vollbild","full","An" if g.fullscreen else "Aus"],
 			["Minikarte","mini","An" if map_visible else "Aus"],
 			["Funkgerät im Bild","hand","An" if g.view_hand else "Aus"],
@@ -514,7 +515,7 @@ func pause_panel():
 				["Grafikautomatik","auto","An" if g.performance.enabled else "Aus"]
 			]
 		for i in data.size():
-			var y:=201.+i*51. if g.advanced_settings else 210.+i*57.
+			var y:=201.+i*51.
 			txt(data[i][0],414,y+8,22,WHITE)
 			btn(data[i][1]+"-","",768,y,42,42,"plain","minus")
 			middle(data[i][2],895,y+8,20,TURQ,SEMI)
@@ -644,7 +645,8 @@ func hud():
 			card(58+48*j,32+h-13,42,3,TURQ if j<s.duty else YELLOW if j==s.duty else Color("3b515b"))
 	if g.show_fps:
 		card(949,32,131,55,SOFT,8,Color("38505e"))
-		middle("%d FPS"%Engine.get_frames_per_second(),1014,47,18,TURQ,MONO)
+		middle("%d FPS"%Engine.get_frames_per_second(),1014,37,18,TURQ,MONO)
+		middle("3D  %d %%"%roundi(100.*g.performance.scale()),1014,59,15,LIGHT,MONO)
 	card(1092,32,311,55,SOFT,8,Color("38505e"))
 	icon("sun" if s.day==0 else "moon",1120,59,12,YELLOW,1.8)
 	txt(s.clock_text(),1143,44,22,WHITE,MONO)
@@ -667,11 +669,18 @@ func hud():
 		var label:String=p[2]
 		var tw=SEMI.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
 		var py:float=599 if not b.driving else (688 if b.cockpit else 572)
-		card(720-(tw+87.)/2,py,tw+87,55,Color("081824ef"),8,Color("51717e"))
+		var control=p.size()>3 and p[3]=="release"
+		var w=tw+87.+(74.+SEMI.get_string_size("Weiterfahren lassen",HORIZONTAL_ALIGNMENT_LEFT,-1,19).x if control else .0)
+		var x=720.-w*.5
+		card(x,py,w,55,Color("081824ef"),8,Color("51717e"))
 		var shortcut="T" if p[1]=="R" and g.kit.tool==1 else p[1]
 		if b.pad.preferred:shortcut={"E":"Y","T":"B","G":">","R":"LS" if b.driving else "B"}.get(p[1],p[1])
-		key(shortcut,720-(tw+87.)/2+12,py+10,35,35,true)
-		txt(label,720-tw*.5+17,py+13,22,WHITE,SEMI)
+		key(shortcut,x+12,py+10,35,35,true)
+		txt(label,x+60,py+13,22,WHITE,SEMI)
+		if control:
+			card(x+tw+82,py+10,1,35,EDGE)
+			key("B" if b.pad.preferred else "T",x+tw+98,py+10,35,35)
+			txt("Weiterfahren lassen",x+tw+143,py+15,19,LIGHT,SEMI)
 	if minimap.visible:
 		card(35,541,218,203.83,Color("071823ea"),9,Color("35525e"))
 	if b.driving:
@@ -808,10 +817,10 @@ func tablet():
 		if book_scroll>0:btn("newer","Neuer",897,664,151,53,"plain","back",19)
 		if n>7+book_scroll:btn("older","Älter",1063,664,151,53,"plain","arrow",19)
 	else:
-		var col1=[["W A S D","Gehen"],["MAUS","Umsehen"],["UMSCHALT","Sprinten"],["LEER","Springen"],["E","Interagieren / Auto anhalten, einsteigen"],["E halten","Kontrollpunkt lesen"],["T","Funken, auch mit Pistole"],["F","Taschenlampe"],["1 / 2 / 3","Pistole / Schlagstock / Funkgerät"],["Linksklick","Schießen oder zuschlagen"],["Rechtsklick","Zielen / genauer hinsehen"]]
-		var col2=[["W / S","Gas / bremsen / rückwärts"],["A / D","Lenken"],["LEER","Handbremse"],["C","Kamera wechseln"],["F","Scheinwerfer"],["G","Zufahrt fernbedienen"],["H","Hupen"],["E","Im Stand aussteigen"],["Rechtsklick","Blick nach vorn"],["R","Funken oder Pistole nachladen"],["1 / 2 / 3","Links / rechts / Warnblinker"]]
+		var col1=[["W A S D","Gehen"],["MAUS","Umsehen"],["UMSCHALT","Sprinten"],["STRG halten","Ducken"],["LEER","Springen"],["E","Interagieren / Auto anhalten, einsteigen"],["E halten","Kontrollpunkt lesen"],["T","Funken / Weiterfahrt erlauben"],["F","Taschenlampe"],["1 / 2 / 3","Pistole / Schlagstock / Funkgerät"],["Linksklick","Schießen oder zuschlagen"],["Rechtsklick","Zielen / genauer hinsehen"]]
+		var col2=[["W / S","Gas / bremsen / rückwärts"],["A / D","Lenken"],["LEER","Handbremse"],["C","Kamera wechseln"],["F","Scheinwerfer"],["G","Zufahrt fernbedienen"],["H","Hupen"],["E","Im Stand aussteigen"],["Rechtsklick","Blick nach vorn"],["R","Funken oder Pistole nachladen"],["Q halten","Funkdisplay zu Fuß ablesen"],["1 / 2 / 3","Links / rechts / Warnblinker"]]
 		if pad_help:
-			col1=[["LS","Gehen · drücken zum Sprinten"],["RS","Umsehen"],["A","Springen"],["Y","Interagieren / einsteigen"],["Y halten","Kontrollpunkt lesen"],["B","Funken"],["Oben","Taschenlampe"],["LB / RB","Ausrüstung wechseln"],["LT / RT","Zielen / benutzen"],["X","Pistole nachladen"],["Unten","Wachbuch"]]
+			col1=[["LS","Gehen · drücken zum Sprinten"],["RS","Umsehen · drücken zum Ducken"],["A","Springen"],["Y","Interagieren / einsteigen"],["Y halten","Kontrollpunkt lesen"],["B","Funken / Weiterfahrt erlauben"],["Oben","Taschenlampe"],["LB / RB","Ausrüstung wechseln"],["LT / RT","Zielen / benutzen"],["X","Pistole nachladen"],["Unten","Wachbuch"],["Links","Halten, um das Funkdisplay zu lesen"]]
 			col2=[["RT / LT","Gas / bremsen / rückwärts"],["LS","Lenken · drücken zum Funken"],["A halten","Handbremse"],["X","Kamera wechseln"],["Oben","Scheinwerfer"],["Rechts","Zufahrt fernbedienen"],["B","Hupen"],["Y","Im Stand aussteigen"],["RS drücken","Blick nach vorn"],["LB / RB","Links oder rechts blinken"],["Unten","Warnblinker"]]
 
 		for j in 2:
@@ -819,7 +828,7 @@ func tablet():
 			var data=col1 if j==0 else col2
 			txt("Zu Fuß" if j==0 else "Fahrzeug und weitere Tasten",xx,183,39,WHITE,TITLE)
 			for i in data.size():
-				var yy=240+i*35.6
+				var yy=237+i*(32.91 if data.size()>11 else 35.6)
 				key(data[i][0],xx,yy,119,30)
 				txt(data[i][1],xx+141,yy+2,20,LIGHT,SEMI)
 		rule(209,641,1003)

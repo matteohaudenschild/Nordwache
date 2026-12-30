@@ -38,7 +38,8 @@ func go():
 	k=g.k
 	b.test_commands=true
 	print("Aufbau ",Time.get_ticks_msec()-t," ms, ",DisplayServer.window_get_size()," ",root.get_visible_rect()," ",RenderingServer.get_video_adapter_name())
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if DisplayServer.window_get_vsync_mode()!=DisplayServer.VSYNC_DISABLED:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	g.quality=int(args[0]) if args.size() else 1
 	g.apply_quality()
 	await bench("Menü")

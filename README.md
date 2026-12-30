@@ -22,7 +22,9 @@ Das Spiel läuft offline unter Windows 10 und 11. Du brauchst weder ein GitHub-K
 | --- | --- |
 | WASD und Maus | Bewegen, fahren und umsehen |
 | E | Interagieren, einen fahrenden Wagen anhalten oder an der Tür einsteigen |
-| Umschalt und Leertaste | Sprinten und springen |
+| T am angehaltenen Auto | Weiterfahren lassen |
+| Umschalt, Leertaste und Strg | Sprinten, springen und ducken |
+| Q halten und R | Funkgerät ablesen und eine Meldung absetzen |
 | C und N | Kamera wechseln und im Dienstwagen zwischen Navi und Funk umschalten |
 | 1, 2 und 3 im Wagen | Links blinken, rechts blinken und Warnblinker |
 | Leertaste und H im Wagen | Handbremse und Hupe |
@@ -30,7 +32,7 @@ Das Spiel läuft offline unter Windows 10 und 11. Du brauchst weder ein GitHub-K
 | F1, F2 und F4 | Tastenbelegung, Anzeigen und Wetter |
 | Esc | Pause und Einstellungen |
 
-Auch Gamepads werden unterstützt. Mit **F1** findest du die Belegung. Für langsamere Rechner wähle **Ausgewogen** mit eingeschalteter Grafikautomatik oder **Schnell**. Unter **Einstellungen → Kamera und Leistung** kannst du Sichtfeld, Kamerabewegung, Lenkgeschwindigkeit, VSync und Bildrate anpassen.
+Auch Gamepads werden unterstützt. Mit **F1** findest du die Belegung. Starte mit **Ausgewogen** und **3D-Auflösung → Auto**. Die Grafikautomatik lässt Anzeigen und Schrift in der Fensterauflösung. Unter **Einstellungen → Kamera und Leistung** kannst du Sichtfeld, Kamerabewegung, Lenkgeschwindigkeit, VSync und Bildrate anpassen.
 
 Auf geeigneten Grafikkarten verwendet das Spiel **Vulkan**. Beim ersten Start und nach einem Treiberwechsel kann die Vorbereitung einige Minuten dauern. Zeigt das Spiel Grafikfehler, kannst du im entpackten Ordner über PowerShell den Kompatibilitätsmodus testen.
 
@@ -38,52 +40,55 @@ Auf geeigneten Grafikkarten verwendet das Spiel **Vulkan**. Beim ersten Start un
 .\Nordwache.exe --rendering-method gl_compatibility --rendering-driver opengl3_angle
 ```
 
-## Neu in Version 3.1
+## Neu in Version 3.2
 
-**Zu zweit unterwegs**
+**Ein Halt am Straßenrand**
 
-In 20 der 51 fahrenden Autos sitzt eine zweite Person. Wer fährt, greift beim Lenken an den Lenkradkranz. Beim Bremsen geben beide Oberkörper etwas nach. Wenn du das Auto übernimmst, gehen die bisherigen Insassen zum Gehweg.
+Schau auf ein Auto und drücke **E**, sobald „anhalten“ erscheint. Der Fahrer bremst. Geh zur Seitentür. Die Scheibe fährt herunter, und die Insassen wenden sich dir zu. Mit **T** gibst du die Weiterfahrt frei. Mit **E** übernimmst du den Wagen. Wenn du dabei im bewerteten Dienst bist, wechselt die Schicht ins freie Spiel.
 
-**Bremsen und Lenken**
-
-Mit **S** bremst du bei Vorwärtsfahrt an allen vier Rädern. Lässt du die Taste beim Anhalten los, bleibst du stehen. Hältst du sie weiter gedrückt, fährt der Wagen nach einer kurzen Pause rückwärts. Die **Leertaste** sperrt nur die Hinterräder. In der Kurve kann das Heck dabei ausbrechen. Beim Rangieren folgen die Räder unterschiedlich engen Bögen.
-
-**Seitenaufprall und Haftung**
-
-Ein rutschender Wagen kann dein Auto selbst im Stand verschieben. Auch nach dem Aussteigen bleibt es ein Hindernis. Wie weit es nach einem Stoß rutscht, hängt von Anstellwinkel, Masse, Bremse und Nässe ab. Der Einstieg ist erst nach dem Ausrollen möglich.
-
-**Fahrzeugdetails und Sicht**
-
-Beim Vorbeifahren spiegeln sich die Häuser im Lack und in den Scheiben. Auf nassem Asphalt und im Kanal folgen die Reflexionen dem Blickwinkel. Einbauteile wie Radnaben, Kühlergitter und Leuchten sitzen auf der Karosserie des jeweiligen Modells. Aus der Nähe erkennst du die Prägung in den Reifenflanken. Räder, Federung, Lenkrad und Scheibenwischer bewegen sich auch zwischen den Physikschritten.
-
-**Rundgang im Stadtpark**
-
-Vom Ufer des Teichs siehst du die Bäume zwischen Seerosen und Schilf im Wasser. An den Springbrunnen breiten sich Wellen dort aus, wo die Strahlen auftreffen. Auf dem Weg zurück zum Tor liegen Blätter auf dem Pflaster und zwischen den Streben der Baumroste.
-
-## Unterwegs im Viertel
-
-- **Fahrzeugwechsel**
-
-  Schau vom Gehweg aus auf einen fahrenden Wagen. Mit **E** bittest du ihn anzuhalten. Geh an die Tür und drücke erneut **E**. Die bisherigen Insassen steigen aus. Bei Übernahme eines fremden Wagens wechselt eine bewertete Schicht ins freie Spiel.
-- **Fahrgefühl**
-
-  Ein Kompaktwagen reagiert anders als ein Transporter. Lenkung, Radstand, Masse, Federung und Reifenhaftung beeinflussen die Fahrt. Auf nassem Asphalt verlängert sich der Bremsweg. Stöße können andere Wagen verschieben und Dellen im Blech hinterlassen.
-- **Cockpit**
-
-  Die Instrumente, das Navi, die Spiegel und die Rückfahrkamera arbeiten während der Fahrt. Die Leitlinien folgen dem Einschlag der Vorderräder. Drei Sensoren warnen bei Hindernissen hinter dem Wagen.
-- **Straßenverkehr**
-
-  Bis zu 51 Fahrzeuge fahren auf elf Rundstrecken. Ampeln, abbiegende Fahrzeuge und Fußgänger an Überwegen gehören zum Stadtverkehr. Insassen sind sichtbar und können durch Glas getroffen werden. In der Schicht beendet die Verletzung einer Person die Wertung.
-
-| Besucherkontrolle | Navigation im Cockpit |
+| Am Seitenfenster | Fahrt mit Navigation |
 | --- | --- |
-| [![Besuch am Tor](docs/Kontrolle.png)](docs/Kontrolle.png) | [![Fahrt zum Südufer](docs/Cockpit.png)](docs/Cockpit.png) |
-| **Insassen im Verkehr** | **Reifenspuren** |
-| [![Fahrer und Beifahrer im Stadtverkehr](docs/Verkehr.png)](docs/Verkehr.png) | [![Dienstwagen bei einem Bremsmanöver](docs/Spuren.png)](docs/Spuren.png) |
-| **Am Kanal** | **Spätschicht im Regen** |
-| [![Uferpromenade](docs/Kanal.png)](docs/Kanal.png) | [![Streife im Regen](docs/Regen.png)](docs/Regen.png) |
-| **Am Parkteich** | **Springbrunnen** |
-| [![Schilf und Seerosen am Teich](docs/Teich.png)](docs/Teich.png) | [![Brunnen mit Ringskulptur im Stadtpark](docs/Brunnen.png)](docs/Brunnen.png) |
+| [![Fahrer und Beifahrer am offenen Fenster](docs/Fenster.png)](docs/Fenster.png) | [![Instrumente, Spiegel und Navigation zum Südufer](docs/Cockpit.png)](docs/Cockpit.png) |
+
+**Lenken, bremsen und rangieren**
+
+Jedes der sechs Fahrzeugmodelle hat eigene Abmessungen, Federung und Lenkeigenschaften. Das kurveninnere Vorderrad lenkt stärker ein. Beim Rangieren helfen dir die Spiegel, Abstandssensoren vorn und hinten und die Linien der Rückfahrkamera. Beim Parken bleibt der Lenkeinschlag erhalten.
+
+Bei Vorwärtsfahrt bremst **S** an allen vier Rädern. Lässt du **S** beim Anhalten los, bleibst du stehen. Hältst du die Taste weiter gedrückt, fährt der Wagen nach einer kurzen Pause rückwärts. Bei gleichzeitiger Eingabe von Gas und Bremse hat die Bremse Vorrang. Die **Leertaste** sperrt nur die Hinterräder. In einer Kurve kann das Heck ausbrechen.
+
+**Kollisionen und Stadtverkehr**
+
+Schrammst du mit einer abgerundeten Stoßfängerecke an der Wand entlang, kann der Wagen seitlich abgleiten. Triffst du ein anderes Auto, wirken der Stoß und die Drehbewegung auf beide Fahrzeuge. Bei Nässe können sie weiter rutschen. Ein versetzter Wagen bleibt im Weg. Die Fahrer lassen den Gegenverkehr passieren und fahren bei freier Strecke am Hindernis vorbei.
+
+An den 57 Zebrastreifen reagieren die Fahrer auch auf dich. Stell dich am Bordstein mit Blick über die Straße auf und warte, bis die Spur frei ist. Im Viertel fahren bis zu 51 Autos auf elf Rundstrecken. In 20 sitzen zwei Personen. Auch hinter den Scheiben können Spielfiguren verletzt werden. Damit endet eine bewertete Schicht.
+
+| Unterwegs im Viertel | Bremsen in der Kurve |
+| --- | --- |
+| [![Kompaktwagen mit zwei Personen](docs/Verkehr.png)](docs/Verkehr.png) | [![Bremsspuren des Dienstwagens](docs/Spuren.png)](docs/Spuren.png) |
+| **Spätschicht bei Regen** | **Rückfahrkamera** |
+| [![Scheinwerfer im Regen](docs/Regen.png)](docs/Regen.png) | [![Rangieren an der Wache](docs/Rangieren.png)](docs/Rangieren.png) |
+
+**Am Tor und auf Kontrollgang**
+
+In der Torwache laufen drei Kameras gleichzeitig. Schau auf einen Bildschirm und drücke **E**, um das Bild zu vergrößern. Das offene Wachbuch kannst du direkt am Schreibtisch lesen. An den Lesestellen hältst du **E**, bis das Funkgerät den Scan bestätigt. Mit **Q** holst du das Display näher heran.
+
+Bei der Warenannahme fährt der Lieferwagen nach deiner Freigabe auf das Gelände. Nach dem Entladen setzt er mit Rückfahrlicht zurück. Lass die Spur frei und schließe das Tor erst nach der Ausfahrt.
+
+| Besuche anmelden | Videoaufsicht |
+| --- | --- |
+| [![Ausweiskontrolle am Besuchertor](docs/Kontrolle.png)](docs/Kontrolle.png) | [![Drei laufende Kameras auf dem Wachpult](docs/Torwache.png)](docs/Torwache.png) |
+| **Kontrollgang** | **Wachbuch am Abend** |
+| [![Scanner am Außenzaun](docs/Funkgeraet.png)](docs/Funkgeraet.png) | [![Schreibtisch mit Wachbuch und Bildschirmen](docs/Abend.png)](docs/Abend.png) |
+
+<details>
+<summary>Ausflug zum Kanal und in den Stadtpark</summary>
+
+| Am Wasser | Stadtpark |
+| --- | --- |
+| [![Uferpromenade](docs/Kanal.png)](docs/Kanal.png) | [![Seerosen und Schilf](docs/Teich.png)](docs/Teich.png) |
+| [![Brunnen mit Ringskulptur](docs/Brunnen.png)](docs/Brunnen.png) | [![Fahrt auf der Brücke bei Regen](docs/Bruecke.png)](docs/Bruecke.png) |
+
+</details>
 
 ## Aktualisieren und weitergeben
 
@@ -102,7 +107,7 @@ Zum Weitergeben kannst du den [dauerhaften Spiellink](https://github.com/matteoh
 
 ## Am Spiel weiterarbeiten
 
-Entpacke das [Quellprojekt](https://github.com/matteohaudenschild/Nordwache/archive/refs/heads/main.zip) oder klone das Repository.
+Für die Arbeit ohne GitHub-Konto genügt die ZIP. Entpacke das [Quellprojekt](https://github.com/matteohaudenschild/Nordwache/archive/refs/heads/main.zip) oder klone das Repository.
 
 ```powershell
 git clone https://github.com/matteohaudenschild/Nordwache.git

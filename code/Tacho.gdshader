@@ -9,7 +9,10 @@ uniform float spaet=0.;
 uniform bool bord=false;
 uniform bool licht=false;
 uniform bool navigation=false;
-uniform bool dienst=true;
+uniform int modell=0;
+uniform sampler2D gaenge:source_color,repeat_disable,filter_linear_mipmap;
+uniform vec2 messwerte=vec2(0.);
+uniform bool vorne=false;
 uniform sampler2D karte:source_color,repeat_disable,filter_linear;
 uniform bool zurueck=false;
 uniform sampler2D rueckbild:source_color,repeat_disable,filter_linear;
@@ -63,9 +66,6 @@ float digit(vec2 p,int d){
  if(d==7)bits=7;
  if(d==8)bits=127;
  if(d==9)bits=111;
- if(d==10)bits=80;
- if(d==11)bits=115;
- if(d==12)bits=94;
  float x=abs(p.x),y=abs(p.y);
  float h=max(x-.225,min(abs(p.y),abs(y-.495))-.063);
  float v=max(abs(x-.255)-.061,abs(y-.25)-.215);
@@ -76,21 +76,41 @@ float digit(vec2 p,int d){
  return 1.-smoothstep(.0,aa,a);
 }
 void fragment(){
- vec3 pix=texture(bild,UV).rgb;
+ vec2 atlas=(clamp(UV,vec2(.007),vec2(.993))+vec2(float(modell%2),float(modell/2)))/vec2(2.,3.);
+ vec3 pix=texture(bild,bord?UV:atlas).rgb;
  if(bord && zurueck)pix=reverse_camera(UV);
  else if(bord && navigation)pix=texture(karte,UV).rgb;
- if(!bord && !dienst && abs(UV.x-.5)<.097 && (UV.y<.151||UV.y>.758))pix=vec3(.039,.067,.088);
+ // Der Wagen mit Digitalinstrumenten trägt zwei aufleuchtende Skalen.
+ if(!bord && modell==3){
+  bool right=UV.x>.5;
+  vec2 dial=UV*vec2(1536.,576.)-vec2(right?1245.:291.,288.);
+  float r=length(dial);
+  float limit=clamp(right?messwerte.y/200.:messwerte.x/8000.,0.,1.);
+  float a=atan(dial.x,-dial.y+.00001)+2.095;
+  float ring=1.-smoothstep(8.,13.,abs(r-225.));
+  float on=smoothstep(-.03,.0,a)*(1.-smoothstep(limit*4.19,limit*4.19+.04,a));
+  vec3 color=right?vec3(.25,.76,1.):mix(vec3(.32,1.,.823),vec3(1.,.295,.156),smoothstep(2.6,3.8,a));
+  pix+=ring*on*nordfarbe(color);
+ }
  if(!bord && abs(UV.x-.5)<.104){
-  vec2 p=(UV-vec2(.5,.457))*vec2(11.45,4.294);
+  vec2 p=(UV-vec2(.5,.475))*vec2(11.45,4.58);
   int d=int(tempo+.5);
   float mask;
   if(d<10)mask=digit(p,d);
   else if(d<100)mask=max(digit(p+vec2(.403,0.),d/10),digit(p-vec2(.403,0.),d%10));
   else mask=max(max(digit(p+vec2(.73,0.),d/100),digit(p,d/10%10)),digit(p-vec2(.73,0.),d%10));
-  vec2 lower=(p-vec2(.0,-.85))*2.34;
-  float gear=stufe<1.?digit(lower,stufe<0.?10:11):max(digit(lower+vec2(.434,0.),12),digit(lower-vec2(.434,0.),int(stufe)));
-  pix+=vec3(.922,1.,1.)*mask+gear*vec3(.178,.823,.768);
-  if(licht)pix+=vec3(.263,.902,.551)*(1.-smoothstep(.062,.15,length(p-vec2(-.81,.92))));
+  vec2 tag=(UV-vec2(.5,.255))*vec2(12.,7.14)+.5;
+  vec2 glyph=clamp(tag,.024,.976);
+  glyph.x=(1.+clamp(stufe,-1.,6.)+glyph.x)*.125;
+  float gear=texture(gaenge,glyph).r;
+  vec3 accent=modell==1?vec3(1.,.48,.325):(modell==4?vec3(1.,.742,.34):vec3(.26,.901,.896));
+  pix+=vec3(.922,1.,1.)*mask+gear*nordfarbe(accent);
+  if(modell>0 && abs(UV.y-.099)<.022 && abs(UV.x-.5)<.061){
+   float segment=(UV.x-.441)*56.89;
+   if(fract(segment)<.805 && segment>=0. && floor(segment)*875.<messwerte.x)
+    pix+=nordfarbe(accent)*.857;
+  }
+  if(licht)pix+=nordfarbe(vec3(.263,.902,.551))*(1.-smoothstep(.062,.15,length(p-vec2(-.81,.84))));
  }
  if(!bord && anzeige!=0. && ((UV.x-.5)*anzeige>0. || anzeige==2.)){
   vec2 q=vec2(abs(UV.x-.5)-.08,UV.y-.21)*vec2(38.,13.);
@@ -98,6 +118,19 @@ void fragment(){
   float tail=max(abs(q.y)-.186,abs(q.x+.335)-.345);
   float led=1.-smoothstep(.0,.11,min(chevron,tail));
   pix=mix(pix,vec3(.29,1.,.57),led);
+ }
+ // Drei getrennte Einparkzonen am vorderen Stoßfänger. Die Karte
+ // bleibt sichtbar. Im Rückwärtsgang hat das Kamerabild Vorrang.
+ if(bord && vorne && !zurueck && UV.y>.831){
+  float gap=UV.x<.37?abstand.x:(UV.x<.63?abstand.y:abstand.z);
+  float x=abs(fract((UV.x-.11)/.26)-.5);
+  float y=(UV.y-.846)*7.;
+  float on=step(.11,UV.x)*step(UV.x,.89)*(1.-smoothstep(.415,.444,x));
+  float band=floor(y*4.);
+  float strength=1.-smoothstep(.18,1.97,gap);
+  float fill=step(.0,band)*step(band,3.)*step(.28,fract(y*4.));
+  vec3 shade=nordfarbe(sensor(gap*1.76));
+  pix=nordfarbe(vec3(.021,.047,.064))+on*fill*shade*(.156+.84*step(3.-floor(strength*3.93),band));
  }
  vec3 e=normalize(VIEW);
  float reflection=smoothstep(.21,.64,reflect(-e,NORMAL).x);

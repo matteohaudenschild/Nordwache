@@ -9,7 +9,9 @@ var brake:=0.
 var gas:=0.
 var handbrake:=false
 var running:=false
+var crouched:=false
 var scan:=false
+var readout:=false
 var trigger_down:=false
 var held_aim:=false
 var nav_axis:=false
@@ -21,7 +23,9 @@ func release(b):
 	gas=0.
 	handbrake=false
 	running=false
+	crouched=false
 	scan=false
+	readout=false
 	trigger_down=false
 	nav_axis=false
 	if held_aim:b.zoom=false
@@ -56,6 +60,7 @@ func update(b,dt:float):
 	if v!=Vector2.ZERO:b.look(v*Vector2(921.,617.)*dt)
 	if b.driving:
 		running=false
+		readout=false
 		if held_aim:b.zoom=false
 		held_aim=false
 	elif left.length_squared()<.043:running=false
@@ -99,6 +104,7 @@ func event(g,e):
 		return
 	var button=e.button_index
 	if button==JOY_BUTTON_A:handbrake=e.pressed and g.b.driving and g.display_mode=="spiel"
+	if button==JOY_BUTTON_DPAD_LEFT:readout=e.pressed and not g.b.driving and g.display_mode=="spiel"
 	if button==JOY_BUTTON_Y:scan=e.pressed and g.display_mode=="spiel"
 	if not e.pressed:return
 	if button==JOY_BUTTON_START:
@@ -138,7 +144,12 @@ func event(g,e):
 			JOY_BUTTON_A:g.key_press(KEY_SPACE)
 			JOY_BUTTON_X:g.key_press(KEY_R)
 			JOY_BUTTON_B:g.key_press(KEY_T)
-			JOY_BUTTON_LEFT_STICK:running=not running
+			JOY_BUTTON_LEFT_STICK:
+				running=not running
+				if running:crouched=false
+			JOY_BUTTON_RIGHT_STICK:
+				crouched=not crouched
+				if crouched:running=false
 			JOY_BUTTON_DPAD_DOWN:g.key_press(KEY_TAB)
 			JOY_BUTTON_DPAD_LEFT:g.key_press(KEY_3)
 			JOY_BUTTON_DPAD_RIGHT:g.key_press(KEY_F1)

@@ -6,7 +6,7 @@ var glass=SubViewport.new()
 var reflected=Camera3D.new()
 # Nur Flächen mit echter Regenspiegelung bekommen das Kamerabild.
 # Die Baumrinde teilt sich den Oberflächenshader und ist selbst im Bild.
-const PUDDLES=["asphalt","pflaster","mosaik","plattenweg","platte","beton"]
+const PUDDLES=["asphalt","pflaster","mosaik","plattenweg","platte","beton","fahrbahnfarbe"]
 var regen:=false
 var timer:=0.
 
@@ -39,7 +39,7 @@ func build(world):
 	reflected.current=true
 	reflected.near=.127
 	reflected.far=78.
-	reflected.cull_mask=36
+	reflected.cull_mask=36|256
 	for key in PUDDLES:
 		if key in k.materials:k.materials[key].set_shader_parameter("nassbild",glass.get_texture())
 	apply()
@@ -48,7 +48,7 @@ func apply():
 	k.flotte.weather(k.night,regen)
 	k.materials.tropfen.set_shader_parameter("nass",regen)
 	k.materials.tropfen.set_shader_parameter("fein",k.detail_level>0)
-	for key in ["velours","zierleiste","uniformstoff","teich","becken"]:k.materials[key].set_shader_parameter("regen",float(regen))
+	for key in ["velours","zierleiste","uniformstoff","wurzelholz","teich","becken"]:k.materials[key].set_shader_parameter("regen",float(regen))
 	k.kiez.weather(k.night,regen)
 	showers.visible=regen
 	var level=k.detail_level
@@ -57,6 +57,7 @@ func apply():
 	var real=regen and level>0
 	k.materials.fernfarbe.set_shader_parameter("regen",float(regen))
 	k.materials.fahrbahnfarbe.set_shader_parameter("regen",float(regen))
+	k.materials.fahrbahnfarbe.set_shader_parameter("spiegel",float(real))
 	for key in k.PHOTOS:
 		if key not in k.materials:continue
 		var mat=k.materials[key]

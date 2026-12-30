@@ -37,7 +37,11 @@ func attempt(car):
 			if car.yielding<=0.:
 				errors.append("Anhalten "+str(car.serial))
 				return
-			frames(98)
+			# Bis zum tatsächlichen Stillstand prüfen, auch bei einer
+			# früh erteilten Aufforderung auf freier Fahrbahn.
+			for j in 298:
+				if car.speed<.0001:break
+				frames(1)
 			if not car.stopped() or not approach(car):
 				errors.append("Anfahrt "+str(car.serial)+" "+str(car.pos))
 				return

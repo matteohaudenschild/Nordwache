@@ -6,7 +6,10 @@ param(
     [switch]$Kompatibel,
     [switch]$MitDienst,
     [switch]$Messung,
+    [switch]$Fahrtprofil,
     [switch]$Fuhrpark,
+    [switch]$Hindernisse,
+    [switch]$Regen,
     [ValidateRange(15,3600)][int]$Verkehr = 120
 )
 $ErrorActionPreference = 'Stop'
@@ -37,23 +40,37 @@ function Invoke-GameCheck([string]$name, [string]$extras = '', [bool]$display = 
         if (!$runner.HasExited) { $runner.Kill() }
         throw "Zeitüberschreitung beim Test $name"
     }
-    $raw = Get-Content -LiteralPath $logfile -Raw -Encoding UTF8
-    $err = Get-Content -LiteralPath "$log\$name.err" -Raw -Encoding UTF8
-    if ($runner.ExitCode -ne 0 -or ($raw+$err) -match '(?im)^\s*(SCRIPT ERROR|SHADER ERROR|ERROR):' -or ($name -eq 'Dienst' -and !$raw.Contains('Selbsttest OK'))) {
-        Get-Content -LiteralPath $logfile -Tail 10
+    $raw = if (Test-Path -LiteralPath $logfile) { [IO.File]::ReadAllText($logfile) } else { '' }
+    $err = [IO.File]::ReadAllText("$log\$name.err")
+    if ($runner.ExitCode -ne 0 -or !$raw -or ($raw+$err) -match '(?im)^\s*(SCRIPT ERROR|SHADER ERROR|ERROR):' -or ($name -eq 'Dienst' -and !$raw.Contains('Selbsttest OK'))) {
+        if (Test-Path -LiteralPath $logfile) { Get-Content -LiteralPath $logfile -Tail 10 }
+        Get-Content -LiteralPath "$log\$name.out" -Tail 10
         Get-Content -LiteralPath "$log\$name.err" -First 10
-        throw "Die Prüfung $name ist fehlgeschlagen. Protokoll $logfile"
+        throw "Die Prüfung $name ist fehlgeschlagen (Exitcode $($runner.ExitCode)). Protokolle unter $log"
     }
     if ($name -eq 'Messung') { $raw -split "\n" | Where-Object { $_ -match ' fps /' } }
+    elseif ($name -eq 'Fahrtprofil') { $raw -split "\n" | Where-Object { $_ -match ' fps |^GESAMT |^Start |^Verzögerung ' } }
     elseif ($name -ne 'Import') { $raw.TrimEnd().Split([char]10)[-1] }
     $time.Stop()
     Write-Output ("Bestanden in {0:N1} s" -f $time.Elapsed.TotalSeconds)
 }
 Invoke-GameCheck 'Import'
-foreach ($name in 'Fahrtest','Mitfahrt','Dynamik','Kurve','Bremsen','Ausrollen','Kontur','Abprall','Fremdstoss','Bildlauf','Radlauf','Bedienung','Spielstand','Torwache','Strassen','Grafik') { Invoke-GameCheck $name }
-Invoke-GameCheck 'Fernverkehr' "$Verkehr"
+foreach ($name in 'Fahrtest','Mitfahrt','Dynamik','Kurve','Bremsen','Ausrollen','Kontur','Abprall','Fremdstoss','Abgleiten','Radkontakt','Abstellen','Bildlauf','Radlauf','Wischfeld','Rangieren','Beleuchtung','Ampelwechsel','Spurtreue','Ausweichen','Blickkontakt','Haltezeichen','Anhalteweg','Fahrzeugwahl','Pedale','Handgeraet','Bedienung','Spielstand','Schichtstart','Torwache','Anlieferung','Markierungen','Vorrang','Strassen','Grafik') { Invoke-GameCheck $name }
+$fahrt = "$Verkehr"
+if ($Hindernisse) { $fahrt += ' hindernisse' }
+if ($Regen) { $fahrt += ' nass' }
+Invoke-GameCheck 'Fernverkehr' $fahrt
 if ($Fuhrpark) { Invoke-GameCheck 'AlleAutos' }
 if ($MitDienst) { Invoke-GameCheck 'Dienst' }
-if ($Bildschirm) { Invoke-GameCheck 'Menues' '' $true }
+if ($Bildschirm) {
+    Invoke-GameCheck 'Menues' '' $true
+    Invoke-GameCheck 'Spiegel' '' $true
+    Invoke-GameCheck 'Fenster' '' $true
+    Invoke-GameCheck 'Pult' '' $true
+    Invoke-GameCheck 'Nahlicht' '' $true
+    Invoke-GameCheck 'Bildflaeche' '' $true
+    Invoke-GameCheck 'Spaltmass' '' $true
+}
 if ($Messung) { Invoke-GameCheck 'Messung' '1' $true }
+if ($Fahrtprofil) { Invoke-GameCheck 'Fahrtprofil' '' $true }
 Write-Output "Protokolle unter $log"

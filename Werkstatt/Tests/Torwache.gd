@@ -15,6 +15,11 @@ func check(v:bool,msg:String):
 func tick(n:int):
 	for j in n:g._physics_process(1./60.)
 	g.ui.update(.016)
+func reach_phase(key:String,limit:int):
+	for j in limit:
+		if s.phase==key:break
+		g._physics_process(1./60.)
+	g.ui.update(.016)
 func go():
 	g=load("res://code/Spiel.gd").new()
 	g.test_only=true
@@ -63,11 +68,11 @@ func go():
 	check(s.phase=="enter" and s.big_open,"Zufahrt fährt auf")
 	check(g.ui.note_until<=g.ui.msec and s.prompt()[0]=="wait","Zufahrt zeigt keine veralteten Aktionen")
 	g.key_press(KEY_E)
-	tick(473)
+	reach_phase("unload",580)
 	check(s.big_open and s.phase=="unload" and s.prompt()[0]=="wait","Warenübergabe")
-	tick(173)
+	reach_phase("back",210)
 	check(s.big_open and s.phase=="back" and s.prompt()[0]=="wait","Rückfahrt")
-	tick(276)
+	reach_phase("close",430)
 	check(s.big_open and s.phase=="close" and s.prompt()[0]=="big","Lieferwagen außerhalb")
 	g.key_press(KEY_E)
 	tick(2)

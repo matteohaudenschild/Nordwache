@@ -96,6 +96,20 @@ def convert(obj,origin,scl,colour,ao,service=False):
 def combined(parts):
     data=np.concatenate(parts,axis=0)
     assert len(data)%3==0 and np.isfinite(data).all()
+    # Kollabierte Dreiecke der glTF-Detailstufen tragen keine Fläche.
+    # Bei einer einzelnen fehlenden Normale die erhaltene Fläche verwenden.
+    tri=data.reshape(-1,3,14)
+    u=tri[:,1,:3]-tri[:,0,:3]
+    v=tri[:,2,:3]-tri[:,0,:3]
+    vector=np.cross(u,v)
+    lengths=np.linalg.norm(vector,axis=1)
+    keep=lengths>1.e-9
+    tri=tri[keep]
+    unit=vector[keep]/lengths[keep,None]
+    invalid=np.linalg.norm(tri[:,:,3:6],axis=2)<.0001
+    for i,j in zip(*np.where(invalid)):
+        tri[i,j,3:6]=unit[i]
+    data=tri.reshape(-1,14)
     # Gleiche Eckpunkte nur bei identischen Attributen zusammenfassen.
     # Reihenfolge des ersten Auftretens erhält den optimierten Vertex-Cache.
     record=np.ascontiguousarray(data).view(np.dtype((np.void,data.dtype.itemsize*data.shape[1]))).ravel()
@@ -130,6 +144,7 @@ def export_blob():
                 for a,b in [(0,3),(3,6),(6,10),(10,12),(12,14)]:f.write(verts[:,a:b].tobytes())
                 f.write(faces.tobytes())
             print("FLOTTE",label,sum(len(p[2]) for p in models))
+        vehicles['_wischer']=[[q[0],q[2],q[3],q[7],q[4],q[5],q[6],q[8]] for q in WINDSCREEN]
         name(json.dumps(vehicles,separators=(',',':')))
         print("FLOTTE_DATEI",f.tell())
 def service_details():
@@ -155,8 +170,7 @@ def service_details():
     for i in range(5):
         box('Kuehler'+str(i),(0.,.608+i*.022,-2.042),(.567,.006,.022),'reflector',.002)
     box('Antenne',(0,1.451,1.01),(.052,.053,.133),'trim_gloss',.024)
-    for s in (-1,1):
-        box('Scheibenwischer'+str(s),(.284*s,1.054,-.733),(.53,.012,.018),'trim_matte_body',.005)
+
 def make_blend():
     mat=bpy.data.materials.get('paint_body')
     mat.use_nodes=True
@@ -359,6 +373,239 @@ def fittings_glass(parts,index):
         badge=14 if index==5 else 16
         medallion(parts,(x,h,d*(extent+.006)),(d,0,0),(0,1,0),.046 if d<0 else .039,badge,24,.005)
 
+def surface(parts,axis,side,lower):
+    # Schnitt einer achsenparallelen Geraden mit der Außenhaut. Auf die
+    # Positionen des jeweiligen Modells und seiner Detailstufe projizieren.
+    tri=np.concatenate(parts)[:,:3].reshape(-1,3,3).astype(np.float64)
+    tri=tri[(tri[:,:,axis]*side).max(axis=1)>lower]
+    plane=[j for j in range(3) if j!=axis]+[axis]
+    tri=tri[:,:,plane]
+    base=tri[:,0];ex=tri[:,1]-base;ey=tri[:,2]-base
+    det=ex[:,0]*ey[:,1]-ex[:,1]*ey[:,0]
+    det[np.abs(det)<1.e-10]=np.nan
+    def reach(u,v):
+        a,b=u-base[:,0],v-base[:,1]
+        r=(a*ey[:,1]-b*ey[:,0])/det
+        t=(b*ex[:,0]-a*ex[:,1])/det
+        w=(base[:,2]+r*ex[:,2]+t*ey[:,2])*side
+        hit=(r>=-1.e-5)&(t>=-1.e-5)&(r+t<=1.00001)&(w>lower)
+        return w[hit].max() if hit.any() else 0.
+    return reach
+
+# Nähere die vordere Scheibe z(x,y) durch ein Polynom der Höhe und des
+# seitlichen Abstands an. Koeffizienten aus Schnitten des Nahmodells.
+# y0, Distanz in Ruhe, h, h², x², x²h, x⁴, h³, Aufstieg pro Meter Bogen,
+# linker/rechter Drehpunkt und Armlänge. Winkel und Achsen in Fahrzeugraum.
+WINDSCREEN=[
+    (1.068,.704543,-1.581299,1.364179,-.074021,-.236780,-.094120,-5.875804,.523,-.557,-.024,.524),
+    (1.033,.635923,-1.657913,1.244218,-.091333,-.167108,-.094425,-4.506764,.503,-.542,-.016,.516),
+    (1.013,.762721,-1.769386,.479184,-.107159,-.139650,-.036904,-4.609969,.466,-.473,-.012,.464),
+    (1.112,.665208,-1.279530,.635532,-.066765,-.077614,-.106820,-2.385538,.599,-.568,-.024,.534),
+    (1.207,1.487317,-.686865,.113825,-.033046,-.004449,.002721,-.164841,.829,-.636,-.019,.603)]
+
+def hardware(parts,glass,index,lod):
+    # Die tiefen Griffmulden, Spiegel und Scheiben des Ausgangsmodells
+    # bleiben erhalten. Neue Teile kommen in denselben Zeichenaufruf.
+    def patch(points,normals,faces,material,colour,uv=None):
+        p=np.asarray(points).reshape(-1,3)
+        f=np.asarray(faces).reshape(-1,3)
+        n=np.asarray(normals).reshape(-1,3)
+        n/=np.maximum(1.e-9,np.linalg.norm(n,axis=1)[:,None])
+        t=np.zeros((len(p),2)) if uv is None else np.asarray(uv).reshape(-1,2)
+        q=np.column_stack((p,n,np.broadcast_to(rgb(colour),p.shape),
+            np.ones(len(p)),t,np.full(len(p),material),np.ones(len(p))))
+        parts.append(q[f.ravel()].astype('<f4'))
+
+    def sweep(centres,width,depth,rx,ry,count,material,colour,mirror=1,uv=None):
+        theta=np.arange(count)*math.tau/count
+        ax=np.outer(width,rx)
+        ay=np.outer(depth,ry)
+        p=np.asarray(centres)[:,None,:]+ax[:,None,:]*np.cos(theta)[None,:,None]+ay[:,None,:]*np.sin(theta)[None,:,None]
+        tangent=np.roll(p,-1,axis=1)-np.roll(p,1,axis=1)
+        n=np.cross(tangent,np.gradient(p,axis=0))
+        f=[]
+        for i in range(len(centres)-1):
+            for j in range(count):
+                a=i*count+j;b=i*count+(j+1)%count
+                f.extend(((a,b,a+count),(b,b+count,a+count)))
+        if mirror<0:
+            n=-n
+            f=[(a,c,b) for a,b,c in f]
+        patch(p,n,f,material,colour,uv)
+
+    # Länge, Höhe und Neigung der Aussparung sind von Tür zu Tür verschieden.
+    # An der Limousine sind die Griffe und die Spiegelblinker schon modelliert.
+    model=0 if index==5 else index
+    locations=[
+        [(.8826,.8908,.2275,.16),(.8931,.8908,1.1076,.16)],
+        [(.8693,.858,.3576,.15),(.8764,.858,1.2436,.15)],
+        [],
+        [(.8759,.9644,.257,.16),(.8837,.9645,1.1275,.16)],
+        [(.9639,1.0067,-.6836,.113),(.9639,1.0067,-.3993,.124)]][model]
+    if locations:
+        for side in (-1,1):
+            cast=surface(parts,0,side,.75)
+            for door,(x,y,z,span) in enumerate(locations):
+                if model==4 and door==1 and side<0:continue
+                foot=cast(y-.018,z)
+                assert abs(foot-x)<.012
+                if lod:
+                    profile=[(-.516,-.007,.39),(-.427,.016,.95),(-.17,.029,1.),(.299,.028,1.),(.46,.018,.98),(.52,-.006,.49)]
+                else:
+                    profile=[(-.529,-.007,.39),(-.493,.006,.74),(-.452,.017,.94),(-.364,.024,.99),(-.217,.029,1.),
+                        (.06,.031,1.),(.263,.03,1.),(.416,.026,1.04),(.478,.019,1.),(.519,.007,.84),(.529,-.006,.56)]
+                # Die Mitte des Bügels steht frei. Nur die beiden Füße tauchen ein.
+                profile=np.array(profile)
+                dx,dy,dz=profile[:,1],.004*profile[:,0],span*profile[:,0]
+                tilt=-.241 if model!=4 else -.01
+                c=np.column_stack(((foot-.004+dx+dz*.009)*side,y+dy,z+dz))
+                sections=6 if lod else 10
+                uv=np.broadcast_to(profile[:,None,0:1],(len(c),sections,2)).copy()
+                uv[:,:,1]=np.sin(np.arange(sections)*math.tau/sections)
+                scale=profile[:,2]
+                tag=22 if model==4 else 23
+                sweep(c,.0098*scale,.0143*scale,(side,0.,0.),(tilt*side,1.,0.),sections,
+                    tag,0x353a41 if model==4 else 0xc2cbd5,side,uv)
+
+        # Schmale, um das Spiegelgehäuse gebogene Blinker. Die Außenkante
+        # wird dichter abgetastet, weil die Rundung dort am stärksten ist.
+        front=surface(parts,2,-1,.219)
+        edge=[1.015,.9901,0.,1.0058,1.1723][model]
+        cy=[1.047,1.019,1.,1.086,1.265][model]
+        dx=[.058,.045,.029,.019,.012,.009] if model==4 else [.122,.099,.063,.039,.025,.016,.011,.008,.006]
+        if lod:dx=dx[:-1]
+        for side in (-1,1):
+            p=[]
+            for j,ofs in enumerate(dx):
+                x=(edge-ofs)*side
+                y=cy+.006*(1.-ofs/dx[0])
+                gap=(.0053 if model!=4 else .0059)*(.691 if j in (0,len(dx)-1) else 1.)
+                section=[(x,h,-front(x,h)-.0023) for h in (y-gap,y+gap)]
+                if max(q[2] for q in section)<-.27:p.append(section)
+            p=np.array(p)
+            assert len(p)>=4
+            n=np.cross(np.gradient(p,axis=0),np.gradient(p,axis=1))*(-side)
+            f=[]
+            for j in range(0,(len(p)-1)*2,2):
+                f.extend(((j,j+1,j+2),(j+2,j+1,j+3)))
+            if side<0:f=[(a,c,b) for a,b,c in f]
+            patch(p,n,f,24,0xb6b9b8)
+
+    # Die Außenhaut wird von innen ausgeblendet. Wenn man sich neben
+    # eine Tür duckt, sollen durch die Kabine nur die Fenster durchscheinen.
+    # Dachhimmel und Querträger liegen je nach Dachlinie anders. Bei der
+    # Limousine ist das gefütterte Dach bereits Bestandteil der Vorlage.
+    if model!=2:
+        sections=[
+            [(-.140,1.377,.608),(.06,1.411,.647),(.344,1.437,.663),(.887,1.437,.661),(1.24,1.405,.657),(1.54,1.363,.601),(1.631,1.328,.548)],
+            [(-.063,1.344,.598),(.112,1.383,.635),(.451,1.409,.656),(1.223,1.409,.658),(1.641,1.402,.657),(1.902,1.383,.642),(2.044,1.331,.561)],
+            [],
+            [(-.104,1.491,.621),(.155,1.541,.662),(.442,1.551,.667),(1.226,1.55,.671),(1.66,1.527,.666),(1.861,1.499,.638),(1.962,1.438,.608)],
+            [(-1.063,1.804,.778),(-1.002,1.847,.842),(-.888,1.874,.881),(-.74,1.891,.888),(-.661,1.897,.884),(-.411,1.897,.879)]][model]
+        form=[]
+        for z,y,width in sections:
+            line=[]
+            for x in [-1.025,-1.,-.894,-.62,0.,.62,.894,1.,1.025]:
+                edge=.043 if abs(x)>1. else 0.
+                line.append((x*width,y-.034*x*x-.017*x**6-edge,z))
+            form.append(line)
+        p=np.array(form)
+        n=np.cross(np.gradient(p,axis=1),np.gradient(p,axis=0))
+        f=[]
+        for j in range(len(p)-1):
+            for i in range(8):
+                a=j*9+i
+                f.extend(((a,a+1,a+9),(a+1,a+10,a+9)))
+        patch(p,n,f,26,0x444953 if model!=4 else 0x585860)
+
+    # Fuß, Hals und abgerundetes Gehäuse des Innenspiegels. Die deutlich
+    # steilere Scheibe des Transporters verlangt eine niedrigere Anbindung.
+    z=[-.157,-.095,-.202,-.116,-1.037][model]
+    top=[1.369,1.336,1.276,1.481,1.797][model]
+    def visor(L,W,H,center,colour):
+        path=np.array([-1.,-.944,-.871,.871,.944,1.])
+        c=np.outer(path*L,(1.,0.,0.))+center
+        factor=np.array([.18,.859,1.,1.,.859,.18])
+        sweep(c,W*factor,H*factor,(0.,1.,0.),(0.,0.,1.),8,26,colour)
+    visor(.059,.017,.041,(0.,top-.003,z+.033),0x212329)
+    visor(.018,.049,.013,(0.,top-.046,z+.027),0x1d1f24)
+    visor(.118,.037,.023,(0.,top-.101,z+.025),0x22262b)
+    visor(.106,.030,.005,(0.,top-.101,z+.043),0x7f909d)
+    if model!=2 and not lod:
+        for side in (-1,1):
+            visor(.175,.013,.081,(side*.362,top+.001,z+.122),0x44474d)
+
+    # Die Grundgestalt bleibt in Ruhestellung exportierbar. Der Shader
+    # dreht jeden Querschnitt in den Scheibenkoordinaten um den eigenen
+    # Lagerpunkt und trägt den Höhenunterschied der Scheibenwölbung nach.
+    y0,z0,b,c,d,e,f,g,r,pivot1,pivot2,length=WINDSCREEN[model]
+    # Im selben Koordinatensystem interpoliert der Glasshader die örtliche
+    # Zeit seit dem letzten Durchgang. Seiten- und Heckscheiben bleiben nass.
+    for q in glass:
+        if q[0,13]<=0.:continue
+        q[:,10]=(q[:,0]-pivot1)/length
+        q[:,11]=(q[:,1]-y0)/(r*length)
+        q[:,13]=(pivot2-pivot1)/length
+    def front_blade(pivot):
+        def place(samples,material,colour,sections):
+            # Länge am Arm, seitlicher Versatz, Abstand vom Glas, Halbachsen.
+            s,t,h,rx,ry=np.array(samples).T
+            x=pivot+s
+            y=y0+r*t
+            a=y-y0
+            z=-(z0+a*(b+a*(c+g*a))+x*x*(d+e*a+f*x*x))
+            centers=np.column_stack((x,y,z-h))
+            other=math.sqrt(1.-r*r)
+            # Die Querschnitte stehen in der tangentialen Ebene senkrecht
+            # zum Blatt. Durchmesser der Gummilippe nur wenige Millimeter.
+            uv=np.zeros((len(samples),sections,2))
+            uv[:,:,0]=pivot
+            uv[:,:,1]=t[:,None]+rx[:,None]*np.cos(np.arange(sections)*math.tau/sections)
+            sweep(centers,rx,ry,(0.,r,other),(0.,-other,r),sections,material,colour,uv=uv)
+        pivot_z=-(z0+pivot*pivot*(d+f*pivot*pivot))
+        sweep([(pivot,y0,pivot_z+t) for t in (-.023,-.019,.025)],
+            [.003,.013,.013],[.003,.013,.013],(1.,0.,0.),(0.,1.,0.),7,22,0x141619)
+        # Gelenk und Spannarm sitzen unter dem Blatt, nur die Welle ist fest.
+        place([(-.009,0.,.019,.004,.004),(.014,.0,.024,.014,.009),
+            (.073,.0,.024,.011,.007),(.195,.011,.018,.006,.005),
+            (.573*length,.023,.021,.007,.006),(.602*length,.024,.019,.004,.005)],
+            25,0x2d3035,5 if lod else 7)
+        fractions=(.09,.27,.54,.82,1.) if lod else (.09,.16,.28,.41,.536,.61,.746,.872,.964,1.)
+        rubber=[]
+        tolerance=[.0019,.0022,.0023,.0001,-.0028][model]
+        for t in fractions:
+            k=math.sin((t-.09)*math.pi/.91)
+            rubber.append((length*t,.020+.017*t,.009+tolerance+.005*k,.003+.003*k,.003+.004*k))
+        place(rubber,25,0x20232b,5 if lod else 7)
+    front_blade(pivot1)
+    front_blade(pivot2)
+
+    # Heckscheibenwischer mit konischem Arm, Welle und separater Gummilippe.
+    if model not in (0,1,3) or not glass:return
+    back=surface(glass,2,1,1.47)
+    y0=[1.112,1.061,0.,1.203][model]
+    def height(s):return y0+.017*s/.39
+    def tip(s,extra):
+        y=height(s)
+        z=back(-s,y)
+        assert z>1.47
+        return (-s,y,z+extra)
+    a=tip(0.,0.)
+    axis=(0,0,1)
+    up=(0,1,0)
+    width=.017 if model==0 else .015
+    rot=8 if lod else 12
+    sweep([a+np.array((0,0,t)) for t in (-.023,.024,.029,.031)],
+        [.013,width,width-.002,.004],[.013,width,width-.002,.004],
+        (1,0,0),up,rot,22,0x292c30)
+    arm=[(0.,.019),(.089,.022),(.143,.023),(.224,.018),(.235,.017)]
+    sweep([tip(s,z) for s,z in arm],[.007,.007,.0065,.005,.002],[.011,.010,.008,.007,.003],
+        axis,up,6,22,0x303338)
+    path=[.064,.128,.227,.303,.4]
+    # Profil mit schmalen Enden vermeidet eine harte eckige Silhouette.
+    sweep([tip(s,.009) for s in path],[.002,.007,.009,.007,.002],[.002,.005,.007,.005,.002],
+        axis,up,6,22,0x1b1c20)
+
 def studio_details(parts):
     # Gleiche Einbauteile für das bearbeitbare Blender-Modell und die separate
     # Unreal-Studie. Die im Spiel direkt aufgetragene Gitterstruktur wird hier
@@ -374,25 +621,39 @@ def studio_details(parts):
         mesh=bpy.data.meshes.new(tag)
         mesh.from_pydata(pos.tolist(),[],faces.tolist())
         mesh.update()
-        uv=mesh.uv_layers.new(name="Einsatz")
         mat=bpy.data.materials.new(name=tag)
         mat.use_nodes=True
         bs=mat.node_tree.nodes.get("Principled BSDF")
-        tex=mat.node_tree.nodes.new('ShaderNodeTexImage')
-        tex.image=bpy.data.images.load(str(pr/'art'/texture),check_existing=True)
-        mat.node_tree.links.new(tex.outputs[0],bs.inputs['Base Color'])
+        if texture:
+            tex=mat.node_tree.nodes.new('ShaderNodeTexImage')
+            tex.image=bpy.data.images.load(str(pr/'art'/texture),check_existing=True)
+            mat.node_tree.links.new(tex.outputs[0],bs.inputs['Base Color'])
+        else:
+            c=np.clip(use[0,6:9],0.,1.)**2.2
+            bs.inputs['Base Color'].default_value=tuple(c)+(1.,)
+            normals=use[:,[3,5,4]].copy()
+            normals[:,0]*=-1.
+            mesh.polygons.foreach_set('use_smooth',np.ones(len(faces),dtype=bool))
+            mesh.normals_split_custom_set_from_vertices(normals.tolist())
         bs.inputs['Metallic'].default_value=metal
         bs.inputs['Roughness'].default_value=rough
+        # Neue Ebenen erst nach den benutzerdefinierten Normalen anlegen.
+        # Blender kann dabei vorher angelegte Attribute umspeichern.
+        uv=mesh.uv_layers.new(name="Einsatz")
         values=use[:,10:12].copy();values[:,1]=1.-values[:,1]
         uv.data.foreach_set("uv",np.ascontiguousarray(values,dtype=np.float32).reshape(-1))
         mesh.materials.append(mat)
         obj=bpy.data.objects.new(tag,mesh)
         bpy.context.scene.collection.objects.link(obj)
     buf=np.concatenate(parts)
-    inserts=buf[buf[:,12]>=15].copy()
+    inserts=buf[(buf[:,12]>=15)&(buf[:,12]<20)].copy()
     inserts[inserts[:,12]==15,2]-=.0018
     group("Zierblenden",inserts,"einsaetze.png",.31,.329)
     group("Plaketten",buf[buf[:,12]==14],"lenker.png",.45,.233)
+    group("Wischeraufnahmen",buf[buf[:,12]==22],None,.061,.598)
+    group("Türgriffe",buf[buf[:,12]==23],None,.623,.263)
+    group("Spiegelblinker",buf[buf[:,12]==24],None,.393,.207)
+    group("Frontwischer",buf[buf[:,12]==25],None,.056,.581)
 
 def fittings(parts,idx):
     # Halter, Schilder und Rippen auf die Stoßstangen des jeweiligen Typs setzen.
@@ -498,6 +759,192 @@ def arches(parts,centers,scale):
             u[:,5]/=(1.+gain*strength)
             q[keep,3:6]=u[:,3:6]/np.maximum(1.e-8,np.linalg.norm(u[:,3:6],axis=1)[:,None])
 
+# Jede vordere Seitenscheibe bekommt einen Hubweg entlang ihrer gekrümmten
+# Fläche. Die UV-Koordinaten geben den Abstand zur freien Oberkante und die
+# gesamte Länge des Hubs an. Damit verwenden Grafik und Kollision dieselbe Kante.
+def window_lift(glass,index):
+    # Die Grenze liegt in der jeweiligen B-Säule, quer zur Fahrzeugachse.
+    pillar=(.49,.574,.279,.489,-.6)[index]
+    panels=[]
+    for q in glass:
+        if q[0,13]>0.:continue
+        side=(np.abs(q[:,0])>.52)&(q[:,2]<pillar)
+        mask=side.reshape(-1,3).all(1).repeat(3)
+        if mask.any():panels.append((q,mask))
+    assert panels
+    shape=np.vstack([q[mask,:3] for q,mask in panels])
+    assert np.min(shape[:,0])<-.56 and np.max(shape[:,0])>.56
+    # Von der hinteren Oberkante zur schrägen vorderen Führung. Der
+    # Wagenkasten begrenzt das Glas in der Tür, auch bei voller Öffnung.
+    z0=shape[:,2].max()
+    upright=(np.array([.060,.073,.164,.083,.012])[index])
+    frame=np.maximum(0.,z0-shape[:,2]-.075)
+    top=(shape[:,1]+upright*frame*frame).max()+.0027
+    depth=(top-upright*frame*frame-shape[:,1]).max()+.008
+    assert .23<depth<.72
+    for q,mask in panels:
+        d=np.maximum(0.,z0-q[mask,2]-.075)
+        q[mask,10]=top-upright*d*d-q[mask,1]
+        q[mask,11]=depth
+        q[mask,12]=27.
+    print('FENSTER',index,len(shape)//3,round(float(top),5),round(float(depth),5))
+
+def panel_seals(parts):
+    # Die einzeln modellierten Türen der Limousine enden an der Fuge.
+    # Zwischen parallelen Kanten fehlt stellenweise das schwarze Dichtband.
+    # Die gegenüberliegenden Enden dürfen unterschiedliche Teilungen haben.
+    skin=np.vstack([p for p in parts if p[0,12]==1]).reshape(-1,3,14)
+    dark=np.vstack([p for p in parts if p[0,12]==0 and max(abs(p[0,6:9]-rgb(0x080a0c)))<1.e-6]).reshape(-1,3,14)
+    def boundaries(faces):
+        coords=np.rint(faces[:,:,:3]*20000).astype(int).tolist()
+        pairs={}
+        for i,tri in enumerate(coords):
+            for j in range(3):
+                a,b=tuple(tri[j]),tuple(tri[(j+1)%3])
+                key=(a,b) if a<b else (b,a)
+                if key in pairs:pairs[key]=None
+                else:pairs[key]=(i,j)
+        return pairs
+    black=boundaries(dark)
+    coat=boundaries(skin)
+    band=[]
+    for edge,id in coat.items():
+        if id is None or edge not in black:continue
+        i,j=id
+        band.append(skin[i,[j,(j+1)%3,(j+2)%3],:])
+    if not band:return np.empty((0,14),np.float32)
+    line=np.asarray(band)
+    a=line[:,0,:3]
+    b=line[:,1,:3]
+    n=line[:,:2,3:6].mean(1)
+    center=(a+b)*.5
+    length=np.linalg.norm(b-a,axis=1)
+    along=(b-a)/np.maximum(.000001,length[:,None])
+    outward=center-line[:,2,:3]
+    outward-=along*np.sum(outward*along,axis=1)[:,None]
+    outward/=np.maximum(.000001,np.linalg.norm(outward,axis=1)[:,None])
+    seals=[]
+    for i,org in enumerate(a):
+        if length[i]<.001:continue
+        across=(center-org)@outward[i]
+        related=(along@along[i]<-.75)&(outward@outward[i]<-.49)&(n@n[i]>.57)
+        close=(np.sum((center-center[i])**2,axis=1)<((length[i]+length)*.5+.012)**2)
+        for j in np.flatnonzero(related&close&(abs(across)<.027)):
+            if j<=i:continue
+            u0=np.dot(a[j]-org,along[i])
+            u1=np.dot(b[j]-org,along[i])
+            start=max(0.,u1)
+            end=min(length[i],u0)
+            if end-start<.00028:continue
+            l=org+along[i]*start
+            r=org+along[i]*end
+            t=a[j]+along[j]*length[j]*((end-u0)/(u1-u0))
+            w=a[j]+along[j]*length[j]*((start-u0)/(u1-u0))
+            deltas=np.array([t-r,w-l])
+            width=deltas@outward[i]
+            if min(width)<.00047 or max(np.linalg.norm(deltas,axis=1))>.0096:continue
+            if min(-deltas@outward[j])<.00036:continue
+            # Keine zweite Fläche hinter einer bestehenden Blechtafel.
+            norm=n[i]+n[j]
+            norm=norm/np.linalg.norm(norm)
+            coords=np.array([l,r,t,l,t,w])
+            if np.dot(np.cross(r-l,t-l),norm)<0:coords=coords[[0,2,1,3,5,4]]
+            plate=np.zeros((6,14),dtype='<f4')
+            plate[:,:3]=coords
+            plate[:,3:6]=norm
+            plate[:,6:9]=rgb(0x080a0c)
+            plate[:,9]=1.
+            plate[:,13]=1.
+            seals.append(plate)
+    print("DICHTUNGEN",len(band),len(seals))
+    if not seals:return np.empty((0,14),np.float32)
+    return np.vstack(seals)
+
+def panel_clearance(parts,service):
+    # Die dunklen Blechnähte sind nur wenige Millimeter breit. Ohne
+    # Flächenabdeckung entstehen hinten am Fahrzeug flimmernde Punkte.
+    # Für den Übergang in der Kamera die echte Entfernung auf den bereits
+    # verformten Quellflächen bestimmen. Das Fahrzeugvolumen bleibt gleich.
+    from mathutils.bvhtree import BVHTree
+    from mathutils.interpolate import poly_3d_calc
+    surfaces=[p for p in parts if p[0,12] in (1,11)]
+    gaps=[p for p in parts if p[0,12]==0 and max(abs(p[0,6:9]-rgb(0x080a0c)))<1.e-6]
+    if not gaps or not surfaces:return
+    def tree(tri):
+        points=tri[:,:3].tolist()
+        return BVHTree.FromPolygons(points,[(i,i+1,i+2) for i in range(0,len(points),3)],all_triangles=True)
+    skin=np.vstack(surfaces)
+    body=tree(skin)
+    seam=tree(np.vstack(gaps))
+    rubbers=[p for p in parts if p[0,12]==0 and max(abs(p[0,6:9]-rgb(0x202327)))<1.e-6]
+    rubber=tree(np.vstack(rubbers)) if rubbers else None
+    cache={}
+    for p in surfaces:
+        for i,v in enumerate(p[:,:3]):
+            key=tuple(v)
+            if key not in cache:
+                d=seam.find_nearest(v,.127)[3]
+                cache[key]=1. if d is None else (1.+2000.*d)/255.
+            p[i,9]=cache[key]
+        # Bei einer Ecke liegen teilweise alle drei Eckpunkte des Blechs
+        # direkt auf einer Naht. Auf der Diagonalen ins Türblatt ist der
+        # echte Abstand aber positiv. Zwei einander zugewandte Abstände
+        # interpolieren und im Shader das Minimum nehmen. Die Nachkommastellen
+        # der Materialkennung enthalten bei diesen Dreiecken die zweite Ebene.
+        faces=p.reshape(-1,3,14)
+        ids=np.where((faces[:,:,9]<.312).sum(axis=1)>=2)[0]
+        for face_id in ids:
+            row=faces[face_id]
+            d=(row[:,9]*255.-1.)*.0005
+            best=.0013
+            found=None
+            for i,j in [(0,1),(1,2),(2,0)]:
+                if max(d[i],d[j])>.04:continue
+                q=(row[i,:3]+row[j,:3])*.5
+                dist=seam.find_nearest(q,.127)[3]
+                if dist is None:dist=.127
+                delta=dist-.5*(d[i]+d[j])
+                if delta>best:
+                    best=delta
+                    found=(i,j)
+            if found:
+                i,j=found
+                other=d.copy()
+                other[i]=min(.127,other[i]+2.*best)
+                row[j,9]=min(1.,row[j,9]+4000.*best/255.)
+                row[:,12]+=.15-other
+    # Material, Glanzrichtung und Folie der jeweils nächsten lackierten
+    # Fläche für den vom schmalen Spalt nicht überdeckten Pixelanteil.
+    cache={}
+    for p in gaps:
+        co=p[:,:3]
+        rows=p.reshape(-1,3,14)
+        mid=rows[:,:,:3].mean(axis=1)
+        ix=[]
+        for j,c in enumerate(mid):
+            d=body.find_nearest(c,.011)[3]
+            if d is None:continue
+            if rubber and d>.0004 and rubber.find_nearest(c,d*.91)[2] is not None:continue
+            ix.extend([3*j,3*j+1,3*j+2])
+        if not ix:continue
+        if service:p[ix,10:12]=projection(co[ix])
+        p[ix,9]=0.
+        p[ix,12]=11. if service else 1.
+        for i in ix:
+            v=co[i]
+            key=tuple(v)
+            if key not in cache:
+                a,n,j,d=body.find_nearest(v)
+                face=skin[3*j:3*j+3]
+                weights=poly_3d_calc([Vector(tuple(q)) for q in face[:,:3]],a)
+                value=np.asarray(weights)@face
+                normal=value[3:6]
+                if not np.isfinite(normal).all() or np.linalg.norm(normal)<1.e-4:normal=face[0,3:6].copy()
+                normal/=np.linalg.norm(normal)
+                cache[key]=(normal,face[0,6:9],np.clip(value[13],.2,1.))
+            p[i,3:6],p[i,6:9],p[i,13]=cache[key]
+        print('FUGEN',len(ix)//3,'von',len(rows))
+
 def load_vehicle(nm,idx,lod,paint,special=False):
     key=nm+'_'+str(lod)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -514,6 +961,7 @@ def load_vehicle(nm,idx,lod,paint,special=False):
         parent=obj
         while parent.parent is not None and not parent.name.startswith('wheel_') and not parent.name.startswith('steering_wheel'):parent=parent.parent
         label=obj.name
+        if label=="wipers" and lod!=2:continue
         if label.startswith("wheel_"):
             axle=label[6:8]
             p=convert(obj,0.,scale,paint,ao)
@@ -521,6 +969,12 @@ def load_vehicle(nm,idx,lod,paint,special=False):
             co=np.concatenate(p,axis=0)[:,:3]
             mid=(co.min(axis=0)+co.max(axis=0))*.5
             centers[axle]=[round(float(x),5) for x in mid]
+            # In der Limousine sind links Felgenfront und Bremsscheibe
+            # eigene Kinder des Rads. Ihre Geometrie darf beim Fahren nicht
+            # als zweite, feststehende Speiche an der Karosserie hängen.
+            for child in obj.children_recursive:
+                if child.type=='MESH' and not child.name.startswith('wheel_'):
+                    p+=convert(child,0.,scale,paint,ao)
             round_tyre(p,mid,scale,axle,lod<2)
             wheels+=p
             if axle=='FR' and lod<2:
@@ -538,18 +992,31 @@ def load_vehicle(nm,idx,lod,paint,special=False):
                 else:studio_rim=single[len(p):]
                 add('rad' if special else ('rad' if lod==0 else 'rollen')+str(idx),single,'reifen')
             continue
+        if parent.name.startswith('wheel_'):continue
         data=convert(obj,0.,scale,paint,ao,special)
+        if label.startswith("steering_wheel") and lod<2:
+            # Bewegliche Nabe und Speichen, Material 0 bzw. 10 bleibt erhalten.
+            for q in data:q[:,12]+=32.
         if special and label.startswith("steering_wheel"):
             for q in data:q[:,:3]-=np.array([-.37,.94,-.12])
             turn+=data
         elif special and label=="interior":interior+=data
         else:
             for q in data:
-                if int(q[0,12])==12:glass.append(q)
+                if int(q[0,12])==12:
+                    if lod!=2:q[:,13]=1. if label in ('glass_windscreen','glass_windshield') else -.1
+                    glass.append(q)
                 else:shell.append(q)
     arches(shell,centers,scale)
+    if lod<2:
+        window_lift(glass,idx)
+        if nm=='family-sedan':
+            seals=panel_seals(shell)
+            if len(seals):shell.append(seals)
+        exterior=list(shell)
     if special:
         fittings_glass(shell,5)
+        hardware(shell,glass,5,lod)
         fittings(shell,5)
         accessories=list(shell)
         for side,center in centers.items():
@@ -559,6 +1026,7 @@ def load_vehicle(nm,idx,lod,paint,special=False):
                 q[:,:3]+=center
                 accessories.append(q)
         studio_details(accessories)
+        panel_clearance(exterior,True)
         assert len(wheels)>0 and turn and glass
         add("wagen",shell+interior+[np.column_stack((q[:,:3]+[-.37,.94,-.12],q[:,3:])).astype('<f4') for q in turn],'dienstlack')
         add("wagen",glass,'getoent')
@@ -568,10 +1036,12 @@ def load_vehicle(nm,idx,lod,paint,special=False):
     elif lod==0 or lod==1:
         assert len(centers)==4,(key,centers)
         fittings_glass(shell,idx)
+        hardware(shell,glass,idx,lod)
         fittings(shell,idx)
         for side,q in rims:
             q[:,:3]+=centers[side]
             wheels.append(q)
+        panel_clearance(exterior,False)
         name=("verkehr" if lod==0 else "kolonne")+str(idx)
         add(name,shell,'zivillack')
         add(name,glass,'getoent')

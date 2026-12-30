@@ -120,26 +120,31 @@ void route(int i,int j,bool across){
   panel(p-Y*.003f,h*.763,-f*.763,white,"schacht");
  }
  if(original)return;
- for(float t=8;t<len-7.5;t+=5.5)panel(center+h*t-Y*.011,h*2.714,-f*.118,kreide,"fahrbahnfarbe");
+ const bool crossing=(i+j)%3==0||(!across&&j==4);
+ const float margin=crossing?10.073f:7.5f;
+ for(float t=crossing?11.8f:8.f;t<len-(crossing?11.6f:7.5f);t+=5.5f)
+  panel(center+h*t-Y*.011,h*2.714,-f*.118,kreide,"fahrbahnfarbe");
+ // Die Enden der Parkstreifen waren teils weiter als 80 cm im Überweg.
+ // Das Raster nur dort verdichten. Reihenfolge und Wagenzahl bleiben gleich.
+ const int slots=int(std::ceil((len-23.f)/5.36f));
+ const float spacing=crossing?min(5.36f,(len-2*margin)/slots):5.36f;
  for(int d:{-1,1}){
-  panel(o+f*(d*3.615)-Y*.011,h*(len-15),-f*.087,kreide,"fahrbahnfarbe");
+  panel(o+f*(d*3.615)-Y*.011,h*(len-2*margin),-f*.087,kreide,"fahrbahnfarbe");
   if(!across&&j==4)continue; // Brücken bleiben frei
-  for(float t=10;t<len-9;t+=5.36f){
-   V p=center+h*t+f*(d*4.74);
+  float seed=10.f;
+  for(int n=0;n<=slots;n++,seed+=5.36f){
+   V p=center+h*((crossing?margin:10.f)+spacing*n)+f*(d*4.74);
    panel(p-Y*.01,h*.078,-f*1.025,kreide,"fahrbahnfarbe");
-   if(t<len-13&&((int(t)+i+j+d)%5==0)){
-    V a=p+h*2.677;
-    int type=(i*5+j*3+int(t))%4;
+   if(n<slots&&((int(seed)+i+j+d)%5==0)){
+    V a=p+h*(spacing*.5f-.003f);
+    int type=(i*5+j*3+int(seed))%4;
     place("parkauto"+std::to_string(type),a,(across?-pi*.5f:pi)+(d<0?pi:0));
     // Die Kollisionsform folgt dem Wagen auch nach einem Fahrerwechsel.
    }
   }
  }
- if((i+j)%3==0 || (!across&&j==4)){
-  for(int s:{-1,1})for(int a=-5;a<=5;a++){
-   V p=o+h*(s*(len*.5-8.38))+f*(a*.94);
-   panel(p-Y*.003,h*2.386,-f*.387,0xdbdacf,"fahrbahnfarbe");
-  }
+ if(crossing){
+  for(int s:{-1,1})zebra(o+h*(s*(len*.5-8.38))-Y*.003,h,2.386,.94,.387,0xdbdacf);
  }
 }
 void roads(){

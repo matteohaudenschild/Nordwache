@@ -33,6 +33,7 @@ var inertia:=1.82
 var angular:=0.
 var lateral:=0.
 var lock:=0.
+var hold_lock:=false
 var pedal:=0.
 var foot_brake:=0.
 var gear:=1
@@ -79,6 +80,7 @@ var axle_height:=PackedFloat32Array([0.,0.,0.,0.])
 var odometry:=0.
 var response:=0.
 var brake_latch:=0.
+var pedal_hold:=0.
 var protect:=false
 
 func setup(key:String,hubs:Array):
@@ -112,6 +114,7 @@ func reset():
 	angular=0.
 	lateral=0.
 	lock=0.
+	hold_lock=false
 	pedal=0.
 	foot_brake=0.
 	gear=1
@@ -144,6 +147,7 @@ func reset():
 	spin.fill(0.)
 	response=0.
 	brake_latch=0.
+	pedal_hold=0.
 	protect=false
 	odometry=0.
 	origin_tile=Vector2i(-200,-200)
@@ -158,6 +162,17 @@ func wheel_yaw(i:int,angle:=INF)->float:
 	if i%2==1 or absf(angle)<.0005:return 0.
 	# Unterschiedliche Winkel der beiden Vorderräder in der Kurve (Ackermann).
 	return -atan(wheelbase/(wheelbase/tan(angle)+(-.5 if i>=2 else .5)*track))
+
+# Was gerade als Bremspedal dient, hängt von der Fahrtrichtung ab.
+# Bei Überlappung bleibt die Bremse dosierbar. Der Richtungswechsel
+# beginnt erst mit der einzelnen Gegeneingabe bei stehendem Auto.
+func pedals(v:float,positive:float,negative:float)->float:
+	if positive>.0 and negative>.0:
+		var backward:=v<0. if absf(v)>.021 else gear<0
+		pedal_hold=positive if backward else negative
+		return .0
+	pedal_hold=.0
+	return positive-negative
 
 func engine(b,wish:Vector2,dt:float)->float:
 	var v=absf(b.speed)
@@ -176,8 +191,8 @@ func engine(b,wish:Vector2,dt:float)->float:
 	elif v<.12 and input==0. and gear>1:gear=1
 	b.throttle=0. if b.handbrake or changing or protect else input
 	pedal=move_toward(pedal,absf(b.throttle),dt*(4.73 if absf(b.throttle)>pedal else 10.9))
-	foot_brake=move_toward(foot_brake,absf(input) if changing else 0.,dt*10.4)
-	b.slowing=b.handbrake or foot_brake>.07 or brake_latch>0. or protect
+	foot_brake=move_toward(foot_brake,absf(input) if changing else pedal_hold,dt*10.4)
+	b.slowing=b.handbrake or pedal_hold>.02 or foot_brake>.07 or brake_latch>0. or protect
 	shift_time=maxf(0.,shift_time-dt)
 	brake_latch=maxf(0.,brake_latch-dt)
 	var coupled=v*absf(ratio(gear))*9.5493/radius
@@ -237,6 +252,11 @@ func engine(b,wish:Vector2,dt:float)->float:
 
 func steering(b,input:float,dt:float):
 	var v=absf(b.speed)
+	# Mit dem Lenkrad in Parkstellung einsteigen. Die Zentrierung greift
+	# erst beim Anrollen oder bei einer tatsächlichen Lenkbewegung.
+	if hold_lock:
+		if v<.081 and absf(input)<.017:return
+		hold_lock=false
 	var counter=signf(input)!=signf(b.steer) or absf(input)<absf(b.steer)
 	var rate=(5.28 if counter else 3.38)/maxf(1.,.823+v*.0464)
 	b.steer=move_toward(b.steer,input,dt*rate*.01*b.steer_speed)
@@ -358,7 +378,7 @@ func bounce(b,n:Vector2,depth:float,hit:Vector2,other=null,curb:=false):
 		arm_b=(b.car_pos+point-other.pos).cross(n)
 		var local_other=b.car_pos+point-other.pos
 		lever_b=local_other.cross(tangent)
-		relative-=other.axis*other.speed+other.drift-local_other.orthogonal()*other.spin
+		relative-=other.velocity()-local_other.orthogonal()*other.rotation_rate()
 		approach=relative.dot(n)+arm*angular
 	if approach>=0.:return
 	var intensity=-approach
@@ -423,28 +443,17 @@ func box(b,center:Vector2,side:Vector2,dir:Vector2,width:float,length:float,othe
 	var n=Vector2(frame.x,frame.y)
 	bounce(b,n,frame.z,n.orthogonal()*frame.w,other)
 
+func ground_height(b,p:Vector2,side:Vector2,dir:Vector2)->float:
+	var edge=CONTACT.road_edge(b,p)
+	if edge.z<5.24:return .0
+	var normal=Vector2(edge.x,edge.y)
+	return .038*smoothstep(5.566,5.977,edge.z+.19*absf(normal.dot(dir))+.102*absf(normal.dot(side)))
+
 func tread(b,arm:Vector2,i:int):
 	var p:Vector2=b.car_pos+arm
-	var nearest=INF
-	var normal=Vector2.ZERO
-	for z in b.ZS:
-		var d=p.y-z
-		if absf(d)<nearest:
-			nearest=absf(d)
-			normal=Vector2(0.,-signf(d))
-	for x in b.XS:
-		if p.y< -116. and absf(x)<34.:continue
-		if p.y>98. and p.y<174. and not x in b.BRIDGES:continue
-		var d=p.x-x
-		if absf(d)<nearest:
-			nearest=absf(d)
-			normal=Vector2(-signf(d),0.)
-	# Vor der Einfahrt ist der Bordstein abgesenkt.
-	if p.y<19.35 and p.y> -3.4 and p.x>12. and p.x<23.:
-		var inset=maxf(absf(p.x-17.73)-3.225,-2.8-p.y)
-		if inset<nearest-5.973:
-			nearest=5.973+inset
-			normal=Vector2.RIGHT*signf(17.73-p.x) if absf(p.x-17.73)-3.225> -2.8-p.y else Vector2.DOWN
+	var edge=CONTACT.road_edge(b,p)
+	var nearest=edge.z
+	var normal=Vector2(edge.x,edge.y)
 	if nearest<5.24:
 		lift[i]=0.
 		return
@@ -540,12 +549,14 @@ func substep(b,wish:Vector2,dt:float):
 	scuff*=exp(-dt*7.4)
 	tick_time=maxf(0.,tick_time-dt)
 	contact_wait=maxf(0.,contact_wait-dt)
+	var previous_lock=lock
 	steering(b,wish.x,dt)
 	var v=engine(b,wish,dt)
 	var before:float=b.speed
 	tires(b,v,dt)
 	v+=.5*(b.speed-before)
-	var mid:float=b.car_angle-.5*angular*dt
+	var turn=angular*dt
+	var mid:float=b.car_angle-.5*turn
 	forward=b.forward(mid)
 	right=b.right(mid)
 	motion=forward*b.speed+right*lateral
@@ -560,16 +571,21 @@ func substep(b,wish:Vector2,dt:float):
 		contacts(b)
 		b.speed=motion.dot(forward)
 		lateral=motion.dot(right)
-		var covered=forward.dot(b.car_pos-start)
+		# Ein Anstoß verändert die Geschwindigkeit erst am Ende des Schritts.
+		# Die Räder rollen entlang der tatsächlich zurückgelegten Sehne.
+		var path:Vector2=b.car_pos-start
+		var covered:float=b.forward(mid).dot(path)
+		var sideways:float=b.right(mid).dot(path)
+		var chord=2.*sin(turn*.5)
 		odometry+=absf(covered)
 		b.odometer+=absf(covered)
 		b.turn_wheel=wrapf(b.turn_wheel-covered/radius,-PI,PI)
 		# Das kurveninnere Rad rollt auf dem kürzeren Bogen.
 		for i in 4:
 			var p=axle_pos[i]
-			var steer=-wheel_yaw(i)
-			var along=covered-dt*angular*p.x
-			var across=dt*(lateral+angular*p.y)
+			var steer=-.5*(wheel_yaw(i,previous_lock)+wheel_yaw(i))
+			var along=covered-chord*p.x
+			var across=sideways+chord*p.y
 			var delta=along*cos(steer)+across*sin(steer)
 			if not b.handbrake or i%2==0:spin[i]=wrapf(spin[i]-delta/radius,-PI,PI)
 	suspension(dt,absf(v))

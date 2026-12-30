@@ -27,14 +27,7 @@ void vertex(){
  spiegelpunkt=spiegele(vec3(world.x,-.018,world.z));
  auf=clamp((MODEL_NORMAL_MATRIX*NORMAL).y,0.,1.);
 }
-vec2 tropfen(vec2 p,float t){
- vec2 cell=floor(p);
- float seed=fract(sin(dot(cell,vec2(12.69,52.715)))*624.212);
- float u=fract(t*1.019+seed);
- vec2 d=fract(p)-.5+vec2(.144*sin(seed*16.),.17*cos(seed*50.));
- float v=length(d)-u*.361;
- return d*max(0.,1.-abs(v)*26.)*(1.-u)*step(.26,seed);
-}
+#include "res://code/Wasserfilm.gdshaderinc"
 void fragment(){
  vec3 grund=texture(farbe,UV).rgb;
  vec3 kan=texture(arm,UV).rgb;
@@ -77,21 +70,7 @@ void fragment(){
    surface.rg=mix(surface.rg,vec2(.5),.136+.069*r);
   }
   if (regen>.01 && auf>.6 && nass>.05 && world.y<.34) {
-   vec3 path=world-CAMERA_POSITION_WORLD;
-   float fresnel=pow(1.-clamp(-normalize(path).y,.0,1.),2.);
-   float pool=smoothstep(.499,.685,detail.b-.065*r-.34*detail.g);
-   wet=nass*regen*(.312+.688*pool);
-   vec2 ripple=tropfen(world.xz*1.84,TIME*1.16);
-   vec2 bump=(surface.rg-.5)*mix(.17,.032,pool)+ripple*.067;
-   vec3 image=mix(vec3(.424,.513,.597),vec3(.278,.252,.324),spaet);
-   if (spiegel>.5){
-    vec3 tap=spiegelprobe(spiegelpunkt,bump);
-    image=mix(image,texture(nassbild,tap.xy).rgb,tap.z);
-   }
-   float amount=wet*(.123+.552*fresnel+.123*pool);
-   EMISSION+=(image*amount+vec3(.12,.134,.18)*wet*.174)*occlusion+light*vec3(.216,.155,.066);
-   rgb*=1.-wet*.589;
-   surface.rg+=ripple*.39;
+   EMISSION+=wasserfilm(world-CAMERA_POSITION_WORLD,detail,r,light,occlusion,rgb,surface,wet);
   }
  }
  ALBEDO=min(rgb,vec3(.985))*mix(.65,1.,kan.r);

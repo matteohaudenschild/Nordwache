@@ -15,11 +15,55 @@ void lamp(float x,float z,float a){
  panel(head,Z*1.4,Y*1.4,C(.97,.73,.45,.16),"schein");
  model("strasse");
 }
-void roadsign(float x,float z,float a,bool park){
- V b{x,2.50f,z},f=Z.yaw(a),h=X.yaw(a);
- cyl({x,1.46f,z},.044,2.92,metal,12,"stahl");
- cuboid(b,h*.58,Y*.61,f*.119,metal,"stahl");
- panel(b+f*.062,h*.525,Y*.558,white,park?"park":"tempo");block(x,z,.14,.14);spot(x,z,.84,.84);
+// Fahrrad- und Fahrbahnsicht teilen sich denselben umgekanteten Blechkörper.
+// Der Kreis ist auch im Schatten rund. Die Lackfläche endet im Metallfalz.
+enum class Schild{Tempo,Parkplatz,Ueberweg};
+void roadsign(float x,float z,float a,Schild kind){
+ const bool park=kind!=Schild::Tempo;
+ const V foot{x,0,z},f=Z.yaw(a),h=X.yaw(a);
+ const V b=foot+Y*2.50f+f*.073f;
+ const C zinc=0x9ca5aa,edge=0xc9cdcd;
+ tube(foot,foot+Y*2.717,.038,.038,zinc,14,"stahl");
+ tube(foot,foot+Y*.126,.064,.055,0x6f7778,14,"stahl");
+ tube(foot+Y*.104,foot+Y*.134,.058,.056,edge,14,"stahl");
+ tube(foot+Y*2.706,foot+Y*2.728,.041,.039,0x536067,14,"stahl");
+ const float half=park?.273f:.304f;
+ auto point=[&](int i,float inset){
+  float r=(park?.026f:half)-inset;
+  if(!park)return (h*cos(i*tau/56)+Y*sin(i*tau/56))*r;
+  int corner=i/6;
+  float t=(corner+(i%6)/5.f)*pi*.5f;
+  return (h*(corner==0||corner==3?1:-1)+Y*(corner<2?1:-1))*(half-.026f)+(h*cos(t)+Y*sin(t))*r;
+ };
+ Surface &face=(*mesh)[kind==Schild::Ueberweg?"ueberweg":park?"park":"tempo"];
+ int start=int(face.verts.size()),count=park?24:56;
+ face.add(b,f,white,{.5f,.5f});
+ for(int j=0;j<count;++j){
+  V d=point(j,.004f);
+  face.add(b+d,f,white,{.5f+d.dot(h)/((half-.004f)*2),.5f-d.y/((half-.004f)*2)});
+  face.indices.insert(face.indices.end(),{start,start+1+(j+1)%count,start+1+j});
+  int k=(j+1)%count;
+  auto p=[&](int i,float radius,float depth){return b+point(i,radius)-f*depth;};
+  auto lip=[&](float r0,float t0,float r1,float t1,C tone){
+   quad(p(j,r0,t0),p(k,r0,t0),p(k,r1,t1),p(j,r1,t1),tone,"stahl");};
+  lip(0,.003,.004,0,edge);
+  lip(0,.018,0,.003,zinc);
+  lip(.003,.018,0,.018,edge);
+  lip(.003,.006,.003,.018,0x65727c);
+  tri(b-f*.006,p(k,.003,.006),p(j,.003,.006),0x929e9f,"stahl");
+ }
+ for(int sign:{-1,1}){
+  V p=b+Y*(.146f*sign);
+  cuboid(p-f*.015,h*.357,Y*.038,f*.018,zinc,"stahl");
+  for(int s:{-1,1}){
+   cuboid(p+Y*(s*.018)-f*.016,h*.357,Y*.005,f*.021,edge,"stahl");
+   V stud=p+h*(s*.063);
+   tube(stud-f*.031,stud-f*.04,.008,.008,edge,6,"stahl");
+  }
+  cuboid(p-f*.028,h*.152,Y*.029,f*.009,0x747e83,"stahl");
+  tube(p-f*.073-Y*.014,p-f*.073+Y*.014,.043,.043,edge,14,"stahl");
+ }
+ block(x,z,.14,.14);spot(x,z,.61,.61);
 }
 void streets(){
  model("strasse");
@@ -28,17 +72,14 @@ void streets(){
  floorAt(0,-6,54,42.4,road,"asphalt",4.4,-.061);
  for(int i:{-1,1}){
   floorAt(33*i,-6,12.0,41,tar,"asphalt",5,-.017);
-  for(float x:{29.5f*i,36.5f*i}){
-   floorAt(x,-6,.104,38,paint,"fahrbahnfarbe",1,-.005);
-   if(x>0)floorAt(x-33,-35,.104,5,paint,"fahrbahnfarbe",1,-.005);
-  }
-  for(int j=0;j<10;j++)floorAt(33*i,-24+j*4,.135,2.12,paint,"fahrbahnfarbe",1,-.003);
+  for(float x:{29.5f*i,36.5f*i})floorAt(x,-6.02,.104,31.69,paint,"fahrbahnfarbe",1,-.005);
+  for(int j=0;j<8;j++)floorAt(33*i,-20+j*4,.135,2.12,paint,"fahrbahnfarbe",1,-.003);
  }
  for(float z:{20.88f,-33.16f}){
   floorAt(0,z,53.79,11.31,tar,"asphalt",5,-.016);
-  for(int i=0;i<13;i++)floorAt(-24+4*i,z,2.08,.125,paint,"fahrbahnfarbe",1,-.003);
+  for(int i=0;i<(z>0?11:10);i++)floorAt(-18.+4*i,z,2.08,.125,paint,"fahrbahnfarbe",1,-.003);
   for(float d:{-3.54f,3.54f}){
-   for(int i=0;i<10;i++){
+   for(int i=1;i<(z>0?10:9);i++){
     float x=-22.5f+i*5.0f;
     if(z>0&&d<0&&x>12)continue;
     floorAt(x,z+d,4.91,.087,paint,"fahrbahnfarbe",1,-.004);
@@ -59,9 +100,9 @@ void streets(){
  }
  for(float x:{-22.1f,22.64f})for(float z:{20.87f,-33.16f}){
   if(x>0&&z>0)continue;
-  for(int j=-5;j<=5;j++)floorAt(x,z+j*.92f,2.92,.427,0xe3e1d7,"fahrbahnfarbe",1,-.001);
+  zebra({x,-.001,z},X,2.92,.92,.427,0xe3e1d7);
  }
- for(float z:{-23.48f,11.44f})for(float x:{-33.f,33.f})for(int j=-5;j<=5;j++)floorAt(x+j*.92,z,.438,2.52,0xe0dfd4,"fahrbahnfarbe",1,-.001);
+ for(float z:{-23.48f,11.44f})for(float x:{-33.f,33.f})zebra({x,-.001,z},Z,2.52,.92,.438,0xe0dfd4);
  for(float x:{-22.84f,-13.6f,-4.36f,4.88f,14.12f,23.36f}){
   for(float z:{-27.69f,15.562f,26.345f,-38.69f}){
    place("gitter",{x,.003,z});
@@ -75,8 +116,15 @@ void streets(){
   lamp(-26.58,z,-pi*.5f);lamp(26.58,z,pi*.5f);
   lamp(-39.52,z,pi*.5f);lamp(39.52,z,-pi*.5f);
  }
- roadsign(-3.66,14.59,.41,true);roadsign(23.73,14.5,1.11,false);
- roadsign(-24.68,27.515,pi,false);roadsign(-26.43,-19,.21,true);roadsign(26.42,3.46,pi,true);
+ roadsign(-3.66,14.59,.41,Schild::Parkplatz);roadsign(23.73,14.5,1.11,Schild::Tempo);
+ roadsign(-24.68,27.515,pi,Schild::Tempo);roadsign(-26.43,-19,.21,Schild::Parkplatz);roadsign(26.42,3.46,pi,Schild::Parkplatz);
+ // Auf beiden Anfahrten der vier von Passanten benutzten Übergänge.
+ for(int i:{-1,1}){
+  roadsign(-22.1f+i*1.728f,20.87f-i*6.386f,i*pi*.5f,Schild::Ueberweg);
+  roadsign(22.64f+i*1.84f,-33.16f-i*6.39f,i*pi*.5f,Schild::Ueberweg);
+  roadsign(-33.f+i*6.418f,-23.48f+i*1.789f,i<0?pi:0,Schild::Ueberweg);
+  roadsign(33.f+i*6.497f,11.44f+i*1.863f,i<0?pi:0,Schild::Ueberweg);
+ }
  for(float x:{-24.8f,-7.4f,13.42f,22.75f})bench({x,.46,28.975},-X);
  for(float x:{-14.9f,16.75f})bench({x,.46,-41.37},X);
 }

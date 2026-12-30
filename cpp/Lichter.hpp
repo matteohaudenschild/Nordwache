@@ -69,8 +69,10 @@ void knob(V p,float r){
  ring(p+Z*.024,r*.797,r*.797,.001,0x7d919e,trim,27);
  rod(p+V(0,r*.46,.0245),p+V(0,r*.74,.0245),.002,.002,0xb9e8e8,"licht");
 }
-void dashboard(){
- model("cockpit");
+#include "Innenraum.hpp"
+void dashboard(int type){
+ model("cockpit"+suffix(type));
+ const auto& design=kabine[type];
  box({0,.237,0},{1.664,.153,3.8},0x101419,pad);
  struct Pair{float h,z;};
  Pair arc[]={{.461,-.557},{.667,-.545},{.725,-.528},{.76,-.493},{.788,-.505},{.802,-.512},{.846,-.538},{.869,-.567},{.882,-.624},{.903,-.769},{.9,-1.08},{.826,-1.135}};
@@ -83,34 +85,19 @@ void dashboard(){
   float x=-.851f+i*.0266f,z=x+.0266f;
   for(int j=0;j<11;j++){
    bool belt=j==3||j==4;
-   auto c=j==3?0x879594:j==4?0x515e64:j>6?0x454c51:j<2?0x21272c:0x2e3337;
+   auto c=j==3?design.leiste:j==4?0x515e64:j>6?0x454c51:j<2?0x21272c:design.schale;
    quad(profile(x,j),profile(z,j),profile(z,j+1),profile(x,j+1),c,belt?trim:pad,1,1,0,0,.87f);
   }
   V a=profile(x,7)+Z*.002f,b=profile(z,7)+Z*.002f;
   rod(a,b,.0018,.0018,0x1e2529,pad);
   for(int k=0;k<4;k++){
    V p=a+(b-a)*(.25f*k)+Y*.004;
-   rod(p,p+(b-a)*.152,.0011,.0013,0x868986,pad);
+   rod(p,p+(b-a)*.152,.0011,.0013,design.naht,pad);
   }
  }
- // Teller liegen leicht geneigt unter einer abgerundeten Hutze.
- V cluster={-.377,.826,-.452};
- contour(cluster-Z*.024,.468,.206,.063,.071,0x494e54,pad,.103);
- contour(cluster-Z*.013,.447,.189,.061,.035,0x131920,pad,.103);
- contour(cluster-Z*.008,.372,.139,.054,.024,0x767f86,trim,.103);
- contour(cluster,.368,.137,.054,.018,white,"instrumente",.103);
- for(float x:{-.49128f,-.26272f})
-  ring({x,.826,-.447},.065,.064,.0019,0x7b8189,trim);
- // Schwarze Blende, aufgesetzter Funkmonitor und beleuchtete Leiste.
- V screen={.025,.847,-.443};
- contour(screen-Z*.016,.321,.205,.016,.051,0x777e84,trim,.054);
- contour(screen,.317,.198,.015,.029,ebony,pad,.054);
- contour(screen+Z*.002,.283,.168,.006,.003,white,"bordfunk",.054);
- for(int s:{-1,1})knob(screen+V(.15*s,-.067,.005),.0077);
- vents({-.706,.806,-.432},.146);
- vents({.367,.811,-.461},.234);
- vents({.697,.806,-.432},.146);
- vents({.025,.698,-.424},.283);
+ instrumente(type);
+ mittelteil(type);
+ beifahrer(type);
  contour({.025,.698,-.395},.039,.044,.006,.019,soft,pad);
  for(float dis:{.008f,.012f}){
   V a={.025,.698+dis,-.394},b={.025-dis,.698-dis*.723,-.394},c={.025+dis,.698-dis*.723,-.394};
@@ -138,11 +125,21 @@ void dashboard(){
   rod({s*.765,.612,-.383},{s*.733,.654,.51},.11,.066,soft,pad);
   for(int j=0;j<4;j++)box({s*(.712+j%2*.027),.657,-.191+j/2*.038},{.021,.009,.029},dark,pad);
   // Außenspiegel mit abgerundetem Glas
-  V mirror={s*.962,.988,-.701};
-  rod(mirror-X*(s*.148)-Y*.069-Z*.069,mirror-Y*.023-Z*.039,.052,.04,dark,pad);
-  contour(mirror,.238,.137,.049,.051,dark,pad);
-  contour(mirror+Z*.003,.22,.115,.04,.004,0x96a3aa,trim);
-  contour(mirror+Z*.004,.215,.109,.04,.002,white,s>0?"spiegel_r":"spiegel_l");
+  float mirror_x=type==5?1.073f:.994f;
+  V mirror={s*mirror_x,type==5?1.013:.988,type==5?-.548:-.594};
+  float h=type==5?.118f:type==4?.033f:0.f;
+  V mount={s*.812,.861,mirror.z-.138};
+  V base=mirror-Y*(.077f+.5f*h)-Z*.043;
+  rod(mount,base,.058,.035,dark,pad);
+  rod(mount-Y*.013,base-Y*.012,.054,.009,graphite,pad);
+  box(mount,{.049,.072,.113},0x15191d,pad);
+  float r=type==5?.024f:.04f;
+  auto arm=markierung();
+  box(mirror-Y*(.069f+.5f*h)-Z*.035,{.086,.034,.039},0x252a32,pad);
+  contour(mirror,.238,.137+h,r+.009,.051,dark,pad);
+  contour(mirror+Z*.003,.22,.115+h,r,.004,0x96a3aa,trim);
+  contour(mirror+Z*.004,.215,.109+h,r,0.,white,s>0?"spiegel_r":"spiegel_l");
+  schwenken(arm,mirror,s>0?-.432f:.187f);
  }
  // Dach, mittlerer Rückspiegel, Sonnenblende und Wischer in Ruheposition.
  box({0,1.493,.71},{1.45,.125,1.793},0x868887,pad);
@@ -203,18 +200,28 @@ void controls(){
  quad({-.0026,-.012,0},{.0026,-.012,0},{.00081,.056,0},{-.00081,.056,0},0xff583c,"licht");
  tube({0,0,-.001},{0,0,.002},.009,.008,0x596068,23,trim);
  tube({0,0,.002},{0,0,.003},.006,.006,0x13181f,23,pad);
- model("lenkrad");
- ring({},.187,.187,.017,0x22262a,pad,88,.257);
+}
+void wheel(int type){
+ const auto &q=kabine[type];
+ model("lenkrad"+suffix(type));
+ ring({},.187,.187,type==4?.021:.017,0x22262a,pad,88,q.knick);
  for(int j=0;j<96;j++){
   float a=j*tau/96.f;
-  auto point=[](float q){return V(.172f*sin(q),.172f*cos(q)+.257f*max(0.f,-.172f*cos(q)-.114f),.014f);};
-  rod(point(a),point(a+.033),.00092,.00092,0x75797c,pad);
+  auto point=[&](float u){return V(.172f*sin(u),.172f*cos(u)+q.knick*max(0.f,-.172f*cos(u)-.114f),.014f);};
+  rod(point(a),point(a+.033),.00093,.00109,q.naht,pad);
  }
  for(int s:{-1,1}){
   contour({.109*s,0.,0.},.121,.064,.021,.027,graphite,pad);
-  rod({s*.037,-.036,0},{s*.052,-.151,0},.028,.027,graphite,pad);
-  rod({s*.039,-.055,.019},{s*.052,-.151,.011},.011,.008,0x9ca6a8,trim);
-  rod({s*.061,-.027,.023},{s*.156,-.023,.014},.011,.007,0x9ca6a8,trim);
+  if(type==5){
+   rod({s*.056,-.036,0},{s*.146,-.103,0},.04,.024,soft,pad);
+  }else if(type==3){
+   rod({s*.059,-.014,0},{s*.162,-.067,0},.036,.022,soft,pad);
+   rod({s*.058,-.04,.009},{s*.139,-.086,.008},.008,.008,q.leiste,trim);
+  }else{
+   rod({s*.037,-.036,0},{s*.052,-.151,0},.028,.027,graphite,pad);
+   rod({s*.039,-.055,.019},{s*.052,-.151,.011},.011,.008,q.leiste,trim);
+  }
+  rod({s*.061,-.027,.023},{s*.156,-.023,.014},.011,.007,q.leiste,trim);
   contour({s*.109,.003,.012},.069,.046,.017,.007,ebony,pad);
   for(int j=-1;j<=1;j++){
    contour({s*.107,.003+j*.013,.014},.034,.011,.004,.004,0x2d3539,pad);
@@ -223,10 +230,16 @@ void controls(){
   }
   for(int d:{-1,1})tube({s*.129,d*.01,.011},{s*.129,d*.01,.016},.005,.004,0x54636a,14,trim);
  }
- contour({0,-.016,.016},.168,.138,.057,.042,0x1e252a,pad);
- contour({0,-.015,.022},.157,.129,.054,.013,0x2e3337,pad);
+ float radius=type==5?.021f:type==4?.028f:type==3?.064f:.052f;
+ contour({0,-.016,.016},.168,.138,radius,.042,0x1e252a,pad);
+ contour({0,-.015,.022},.157,.129,radius-.003,.013,q.schale,pad);
+ if(type==1||type==4){
+  box({0,.186,.0184},{.018,.032,.002},q.naht,pad);
+ }
  ring({0,-.005,.025},.03,.03,.002,0xb7b9b8,trim,42);
- panel({0,-.005,.026},X*.053,Y*.053,white,"lenker");
+ contour({0,-.005,.026},.055,.055,.02749,0.,white,"lenker");
+}
+void gloves(){
  for(int s:{-1,1}){
   model(s<0?"hand_l":"hand_r");
   C glove=0x202527,accent=0x393e40;
@@ -278,8 +291,12 @@ void detail(){
 }
 }
 void vehicles(){
- Cockpit::dashboard();
+ for(int id=0;id<6;id++){
+  Cockpit::dashboard(id);
+  Cockpit::wheel(id);
+ }
  Cockpit::controls();
+ Cockpit::gloves();
  Cockpit::sleeve();
  Cockpit::detail();
 }

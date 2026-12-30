@@ -52,16 +52,37 @@ func state(offset:int)->int:
 	if t<37:return ROT
 	return ROTGELB
 
-func speed_limit(c,request:float,wet:bool)->float:
+# Restzeit nur für einen tatsächlich an der Haltelinie wartenden Wagen.
+# Ohne eindeutige Rotphase wird kein Zeitgewinn angenommen.
+func red_wait(c,clock:float)->float:
+	if c.speed>.42:return 0.
+	for line in stops[c.route]:
+		var remaining=fposmod(line[0]-c.at,c.length)-c.extent
+		if remaining>.93 or remaining<0. or state(line[1])!=ROT:continue
+		return PERIODE-fposmod(clock+line[1],PERIODE)
+	return .0
+
+func speed_limit(c,request:float,wet:bool,dt:=1./60.)->float:
 	var deceleration=2.78 if wet else 3.46
 	for line in stops[c.route]:
 		var remaining=fposmod(line[0]-c.at,c.length)-c.extent
-		if remaining>27. or remaining<-.04:continue
+		if remaining>27. or remaining<0.:continue
 		var colour=state(line[1])
-		if colour==GRUEN:continue
+		if colour==GRUEN:break
 		var margin=remaining-.613
-		if colour==GELB and c.speed>1. and margin+.15<c.speed*c.speed/(deceleration*2.):continue
-		request=minf(request,sqrt(maxf(0.,2.*deceleration*margin)))
+		# Bei Gelb genau einmal entscheiden. Sonst kann der nächste Schritt
+		# den Bremsweg unterschreiten und den Anhaltewunsch wieder aufheben.
+		if colour==GELB:
+			if c.yellow==0:
+				c.yellow=1 if c.speed>1. and margin<c.speed*c.speed/(deceleration*2.) else -1
+			elif c.speed<.62:c.yellow=-1
+			if c.yellow==1:return request
+		else:c.yellow=0
+		# Der Weg wird jeweils mit dem neuen Tempo zurückgelegt. Der halbe
+		# Geschwindigkeitsabfall berücksichtigt dabei auch längere Fernschritte.
+		var half_step=.5*deceleration*dt
+		return minf(request,sqrt(half_step*half_step+maxf(0.,2.*deceleration*margin))-half_step)
+	c.yellow=0
 	return request
 
 func watch(b,s,dt:float):

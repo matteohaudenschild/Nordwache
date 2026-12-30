@@ -2,10 +2,13 @@ extends RefCounted
 # Vorbereitete Blender-Geometrie. Die Spielwelt und die Kollisionen sind in Metern.
 const MODEL=preload("res://code/Fahrzeug.gdshader")
 const GLASS=preload("res://code/Scheiben.gdshader")
+const RIM=preload("res://code/Lenksaeule.gd")
 const FAR=preload("res://code/Fernwagen.gdshader")
 var materials={}
 var hubs={}
+var curves=[]
 var individual: Array[ShaderMaterial]=[]
+var lighting:=Vector3(-1.,-1.,-1.)
 var distance_paints={}
 # Mittelpunkte, Abstand, Aperturhöhe und Neigung der Projektoren
 # je Bauform. Hinten bezeichnen x/y/w/h den Ausschnitt der Streuscheibe.
@@ -23,6 +26,24 @@ class Paint:
 	var far:ShaderMaterial
 	var prev:=-1
 	var dents:=[]
+	var window:ShaderMaterial
+	var last_hub:=-1.
+	var lock:=.0
+	var open:=Vector2.ZERO
+	func wheel(steer:float):
+		if absf(steer-lock)<.00001:return
+		lock=steer
+		body.set_shader_parameter("drehwinkel",-steer*RIM.GEAR)
+	func lower(value:Vector2):
+		if open==value:return
+		open=value
+		if window:window.set_shader_parameter("oeffnung",open)
+	func wipe(phase:float):
+		if phase==last_hub:return
+		last_hub=phase
+		if window:window.set_shader_parameter("wischzeit",phase)
+		var angle:=1.515*(.5-.5*cos(phase*TAU)) if phase>.0 else .0
+		body.set_shader_parameter("hub",angle)
 	func state(engine:bool,lamps:bool,braking:bool,indicator:int,reverse:bool):
 		var value=int(engine)+int(lamps)*2+int(braking)*4+int(reverse)*8+(indicator+1)*16
 		if prev==value:return
@@ -34,6 +55,9 @@ class Paint:
 		body.set_shader_parameter("rueckwaerts",reverse)
 	func reset():
 		state(false,false,false,0,false)
+		wipe(-1.)
+		wheel(.0)
+		lower(Vector2.ZERO)
 		if dents.is_empty():return
 		dents.clear()
 		body.set_shader_parameter("falte",Vector4.ZERO)
@@ -59,10 +83,27 @@ class Paint:
 		else:dents[write_index]=point
 		body.set_shader_parameter("falte" if write_index==0 else "knick",point)
 
+func windshield(p:Paint,model:MeshInstance3D):
+	# Geparkte Autos können sich eine Scheibe teilen. Jedes benutzte
+	# Fahrzeug behält die Phase beider Blätter in seiner eigenen Kopie.
+	if not p.window:
+		p.window=materials.getoent.duplicate()
+		p.window.set_shader_parameter("wischzeit",p.last_hub)
+		p.window.set_shader_parameter("oeffnung",p.open)
+		individual.append(p.window)
+	model.set_surface_override_material(1,p.window)
+
 func setup_glass(m:ShaderMaterial,i:int):
 	m.set_shader_parameter("linse",LENS[i])
 	m.set_shader_parameter("heck",REAR[i])
 	m.set_shader_parameter("bauform",i)
+	var wheel=RIM.COLUMN[str(i)]
+	var center:Vector3=wheel[0]
+	m.set_shader_parameter("saeule",Vector4(center.x,center.y,center.z,wheel[2]))
+	if not curves.is_empty():
+		var shape=curves[i]
+		m.set_shader_parameter("scheibe",Vector4(shape[0],shape[1],shape[2],shape[3]))
+		m.set_shader_parameter("quer",Vector4(shape[4],shape[5],shape[6],shape[7]))
 func paint(serial:int,key:String)->Paint:
 	var p=Paint.new()
 	if key=="dienst":
@@ -130,6 +171,13 @@ func load_cars(k)->bool:
 		k.meshes[key]=mesh
 	var anchors=JSON.parse_string(k.read_name(f))
 	if not anchors is Dictionary or anchors.size()<6:return false
+	curves=anchors.get("_wischer",[])
+	if curves.size()!=5:return false
+	for curve in curves:
+		if not curve is Array or curve.size()!=8 or curve[7]<=.0 or curve[7]>=1.:return false
+	anchors.erase("_wischer")
+	setup_glass(materials.dienstlack,0)
+	setup_glass(materials.zivillack,0)
 	for name in anchors:
 		hubs[name]=[]
 		for side in ["FL","RL","FR","RR"]:
@@ -140,6 +188,11 @@ func load_cars(k)->bool:
 	return true
 
 func weather(t:float,rain:bool):
+	# Der Übergang vom Menü in die Schicht behält meistens das Wetter.
+	# In diesem Fall auch die einzelnen Lackfarben unverändert lassen.
+	var current=Vector3(t,float(rain),individual.size())
+	if lighting==current:return
+	lighting=current
 	lens.set_shader_parameter("spaet",t)
 	lens.set_shader_parameter("regen",float(rain))
 	for m in materials.values()+individual:

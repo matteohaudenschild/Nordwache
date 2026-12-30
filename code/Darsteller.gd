@@ -1,31 +1,37 @@
 extends Skeleton3D
 # Bindepose und Gewichte der sechs vollständig bekleideten Figuren.
 # Alle Instanzen einer Variante verwenden dasselbe Netz und dieselben Texturen.
+const LOOK=preload("res://code/Blick.gd")
 static var costumes=[]
+static var count:=0
 static var outfits={}
 static func outfit_material(key:String,id:int)->Material:
-	var cache=key+str(id) if key.begins_with("clothes_") else key
+	var cache=key+str(id) if key.begins_with("clothes_") or key.begins_with("eyebrow") else key
 	if cache in outfits:return outfits[cache]
+	if key.begins_with("haut") or key.begins_with("eyes") or key.begins_with("eyebrow"):
+		var area=ShaderMaterial.new()
+		if key.begins_with("eyebrow"):
+			area.shader=preload("res://code/Braue.gdshader")
+			area.set_shader_parameter("ton",Color(["3a2820","4c2b21","251c1b","221616","533528","2e211d"][id]))
+		else:
+			area.shader=preload("res://code/Teint.gdshader")
+			area.set_shader_parameter("auge",key.begins_with("eyes"))
+		area.set_shader_parameter("farbe",load("res://personen/"+key+".png"))
+		outfits[cache]=area
+		return area
 	var m=StandardMaterial3D.new()
 	m.albedo_texture=load("res://personen/"+key+".png")
 	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	m.roughness=.827
 	m.metallic_specular=.215
-	if key.begins_with("haar") or key.begins_with("hair") or key.begins_with("eyebrow"):
+	if key.begins_with("haar") or key.begins_with("hair"):
 		m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.cull_mode=BaseMaterial3D.CULL_DISABLED
 		m.alpha_scissor_threshold=.326
 		m.roughness=.694
-	if key.begins_with("eyes"):
-		m.roughness=.32
-		m.metallic_specular=.49
 	if key.begins_with("clothes") and not "shoes" in key:
 		m.albedo_color=[Color(.545,.76,1.08),Color(1.11,.98,.89),Color(1.07,1.03,1.),Color(.72,.94,.98),Color(1.08,1.03,.96),Color(.96,1.035,.887)][id]
 		m.cull_mode=BaseMaterial3D.CULL_DISABLED
-	if key.begins_with("haut"):
-		m.albedo_color=Color(1.023,.967,.931)
-		m.roughness=.693
-		m.metallic_specular=.174
 	outfits[cache]=m
 	return m
 
@@ -43,6 +49,7 @@ static func load_level(world,suffix):
 		var mesh=ArrayMesh.new()
 		for j in f.get_32():
 			bones.append([world.read_name(f),f.get_32()-1,Vector3(f.get_float(),f.get_float(),f.get_float())])
+		LOOK.joints(bones,i)
 		for j in f.get_32():
 			var key=world.read_name(f)
 			var n=f.get_32()
@@ -55,6 +62,7 @@ static func load_level(world,suffix):
 			a[Mesh.ARRAY_BONES]=f.get_buffer(n*16).to_int32_array()
 			a[Mesh.ARRAY_WEIGHTS]=f.get_buffer(n*16).to_float32_array()
 			a[Mesh.ARRAY_INDEX]=f.get_buffer(count*4).to_int32_array()
+			LOOK.bind(key,i,a,suffix=="")
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 			mesh.surface_set_material(j,outfit_material(key,i))
 		if suffix=="":costumes.append([bones,mesh])
@@ -72,6 +80,8 @@ func set_tier(level:int):
 	actor.mesh=costumes[id][mini(1+tier,costumes[id].size()-1)]
 func create(world,no:int):
 	id=no
+	count+=1
+	offset=fposmod(count*4.771+id*1.832,17.713)
 	load_models(world)
 	if id>=costumes.size():return
 	var data=costumes[id]
@@ -104,6 +114,35 @@ func create(world,no:int):
 		m.position=Vector3(.111 if id==0 else -.094,.151,.194 if id in [0,2] else .176)
 		m.rotation.y=.26 if id==0 else -.272
 		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func expression(strength:float,direction:Vector2):
+	if tier==0:LOOK.pose(self,strength,direction)
+var offset:=.0
+var attention:=Vector2.ZERO
+
+func facing(distance_m:float,allow_side:=false)->Vector2:
+	if not is_inside_tree() or not is_visible_in_tree():return Vector2.ZERO
+	var camera=get_viewport().get_camera_3d()
+	if not camera:return Vector2.ZERO
+	var diff=to_local(camera.global_position)-Vector3(.0,LOOK.SOCKET[id].y,LOOK.SOCKET[id].z)
+	var distance=diff.length()
+	if distance<.28 or distance>distance_m:return Vector2.ZERO
+	var bearing=atan2(diff.x,diff.z)
+	var opening=1.896 if allow_side else .74
+	var far=1.-smoothstep(distance_m*.76,distance_m,distance)
+	var width=1.-smoothstep(opening,opening+.48,absf(bearing))
+	return Vector2(clampf(bearing,-1.34,1.34),clampf(atan2(diff.y,Vector2(diff.x,diff.z).length()),-.52,.46))*width*far
+
+func glance(t:float,focus_dir:Vector2,hit:float,fall:float,concentration:=.0):
+	if tier!=0:return
+	var elapsed=t+offset
+	var s=LOOK.saccade(elapsed)*(1.-.577*concentration)
+	var gaze:Vector2=focus_dir+s
+	gaze.x=clampf(gaze.x,-.245,.245)
+	gaze.y=clampf(gaze.y,-.178,.127)
+	var lid:float=[.0,.049,.0,.077,.0,.004][id]+maxf(.0,-gaze.y)*.651
+	var closed=maxf(maxf(fall,hit),LOOK.blink(elapsed))
+	expression(lerpf(lid,1.,closed),gaze*(1.-.741*closed))
+
 func rotate_joint(i:int,x:float,y:float,z:float):
 	set_bone_pose_rotation(i,Quaternion.from_euler(Vector3(x,y,z)))
 func animate(gait:float,weight:float,idle:float,wave:float,panic:float,hit:float,down:float):
@@ -119,7 +158,13 @@ func animate(gait:float,weight:float,idle:float,wave:float,panic:float,hit:float
 	rotate_joint(1,.039*run-.075*hit,.091*stress,.065*hit)
 	rotate_joint(2,.012*cos(idle)+run*.116-.063*hit,.075*stress,.025*side-.087*bend)
 	rotate_joint(3,.017*sin(idle),.041*sin(idle*.375),.027*cos(idle*.589))
-	rotate_joint(4,-.038+.013*sin(idle)-.121*run-.23*hit,.108*sin(idle*.38)+down*1.07,.041*hit)
+	var aim:=Vector2.ZERO
+	if tier==0 and stride<.19 and run<.33 and down<.15:aim=facing(3.43)
+	attention=attention.lerp(aim,.202)
+	var y=.083*sin(idle*.38)+down*1.07+attention.x*.71
+	var x=-.018+.013*sin(idle)-.121*run-.23*hit-attention.y*.645
+	rotate_joint(4,x,y,.041*hit)
+	glance(idle/2.39,attention*.316+Vector2(-.037*sin(idle*.38),-.023),hit,down,1.-stride)
 	for i in 2:
 		var signum=float(i*2-1)
 		var j=5+i*6

@@ -1,5 +1,5 @@
 SICHERHEIT NORD SIMULATOR
-Objektschutz in Berlin   /   Windows x64   /   Version 3.1.0
+Objektschutz in Berlin   /   Windows x64   /   Version 3.2.0
 
 Spiel starten, teilen und aktualisieren
 
@@ -73,6 +73,10 @@ Die Umgebung greift Eindrücke aus dem Berliner Tiergartenviertel auf.
 • Im ganzen Viertel fahren bis zu 51 Autos auf elf Rundstrecken. An sechs
   Kreuzungen wechseln die Ampeln. Achte auf abbiegende Fahrzeuge, Menschen
   am Zebrastreifen und die Fahrbahn vor der Einfahrt.
+• An den 57 Übergängen erkennen die Fahrer auch dich. Schau am Bordstein
+  über die Straße und warte, bis die Autos stehen. Wer auf dem Gehweg
+  weitergeht, lässt den Verkehr passieren. Umfahren die Autos einen
+  liegengebliebenen Wagen, können sie auf die Gegenfahrbahn ausweichen.
 
 
 Einsteigen und fahren
@@ -80,9 +84,12 @@ Einsteigen und fahren
 Geh zum geparkten Wagen und drücke E in Türnähe. Sitzt eine Person am
 Steuer eines fahrenden Wagens, schau vom Gehweg aus in seine Richtung und
 drücke E, sobald „anhalten“ erscheint. Der Fahrer hält an und schaltet die
-Warnblinkanlage ein. Geh an die Tür und drücke E erneut. Die Insassen
-steigen aus. Bei 20 der 51 Fahrzeuge ist auch der Beifahrersitz besetzt.
-Zäune und andere Fahrzeuge können den Blick versperren.
+Warnblinkanlage ein. Geh nach dem Halt an eine der Vordertüren. Die
+Scheibe auf deiner Seite senkt sich. Du kannst mit Strg in die Hocke gehen.
+Drücke T bei „Weiterfahren lassen“, um den Wagen freizugeben. Mit E
+steigst du selbst ein. Die Insassen gehen zum Gehweg. Bei 20 der 51
+fahrenden Autos ist auch der Beifahrersitz besetzt. Zäune und andere
+Autos können die Sicht versperren.
 
 Du kannst auch Kombi, Limousine, SUV, Kompaktwagen und Transporter fahren.
 Wenn du in der Schicht einen fremden Wagen übernimmst, wechselst du ins
@@ -97,14 +104,19 @@ Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
   Die farbigen Linien zeigen, wie sich das Heck beim Lenken bewegt. Oben
   zeigen drei Streifen Hindernisse links, mittig und rechts hinter dem Auto.
   Je näher du einem Hindernis kommst, desto schneller piept die Einparkhilfe.
-• Die Spiegel zeigen den Verkehr hinter dir vereinfacht und mit geringerer
-  Bildrate. Bei einem Fahrzeug neben dir leuchtet die Spurwechselwarnung.
-  Die Blinker stellen sich nach dem Abbiegen zurück.
+• Beim langsamen Vorwärtsrangieren warnt dich die Einparkhilfe auch vor
+  Hindernissen an der Front. Der vordere Signalton klingt höher.
+• Auf „Ausgewogen“ und „Fein“ zeigen die Außenspiegel je eine eigene
+  Perspektive. Auf „Schnell“ zeigen sie Ausschnitte des Rückspiegels.
+  Die Spiegel arbeiten mit geringerer Bildrate. Bei einem Fahrzeug neben
+  dir leuchtet die Spurwechselwarnung. Die Blinker stellen sich zurück.
 • Bei Vorwärtsfahrt bremst du mit S (Controller LT), beim Rückwärtsfahren
   mit W (RT). Lass die Taste am Haltepunkt los, sonst wechselst du nach
   einer kurzen Pause die Richtung. Mit der Leertaste (A) sperrst du die
   Hinterräder. Damit brauchst du mehr Platz zum Anhalten. In einer Kurve
-  kann das Heck ausbrechen.
+  kann das Heck ausbrechen. Betätigst du Gas und Bremse gleichzeitig,
+  hat die Bremse Vorrang. Beim Aussteigen bleibt das Lenkrad eingeschlagen.
+  Es stellt sich zurück, wenn du weiterfährst oder lenkst.
 • Gewicht, Radstand, Lenkwinkel und Motorleistung unterscheiden sich je
   nach Fahrzeug. Bei Regen verlängert sich der Bremsweg. Scharfe Kurven
   verringern die Haftung, die dir zum Beschleunigen und Bremsen bleibt.
@@ -129,16 +141,18 @@ Bedienung
    Rechte Maustaste halten     Zielen oder genauer hinsehen
    Rechtsklick im Wagen        Blick zentrieren
    Umschalttaste halten        Sprinten
+   Strg halten                 In die Hocke gehen
    Leertaste zu Fuß            Springen, auch im Sprint
    E                           Interagieren, Tor bedienen, ein- und aussteigen
    E gedrückt halten           Lesegerät beim Kontrollgang scannen
    1                           Pistole ziehen
    2                           Schlagstock nehmen
    3 oder Q                    Funkgerät nehmen, Waffe wegstecken
+   Q gedrückt halten           Auftrag oder Ziel am Funkgerät ablesen
    Mausrad                     Ausrüstung wechseln
    Linke Maustaste             Einmal schießen oder zuschlagen
    R                           Pistole nachladen, sonst funken
-   T                           Mit jeder Ausrüstung funken
+   T                           Wagen weiterfahren lassen, sonst funken
    F                           Taschenlampe oder Scheinwerfer
    M                           Lageplan mit Ziel, Torstatus und Fahrzeug
    Tab                         Wachbuch und Auftrag
@@ -162,8 +176,10 @@ An den Monitoren kannst du mit 1, 2 und 3 die Ansicht wechseln.
 
 Mit einem Gamepad bewegst du dich über den linken Stick und schaust mit dem
 rechten Stick umher. Y übernimmt die Funktion von E. Drücke den linken Stick
-zum Sprinten, A zum Springen und B zum Funken. Im Wagen lenkst du mit dem
-linken Stick, RT gibt Gas und LT bremst. A zieht die Handbremse. X wechselt
+zum Sprinten, den rechten zum Ducken. A lässt dich springen. B gibt den
+angehaltenen Wagen frei oder sendet den Funkspruch. Halte das Steuerkreuz
+nach links gedrückt, um das Funkgerät abzulesen. Im Wagen lenkst du mit
+dem linken Stick. RT gibt Gas und LT bremst. A zieht die Handbremse. X wechselt
 die Kamera. Mit LB und RB blinkst du, das Steuerkreuz unten aktiviert den
 Warnblinker. Die vollständige Übersicht findest du unter F1 und „Gamepad“.
 
@@ -181,7 +197,8 @@ auf beweglichen Objekten können sich mit ihnen bewegen. Die Spielwelt ist
 nicht vollständig zerstörbar. Spielfiguren reagieren auf Treffer und können
 nach mehreren Treffern sterben. Ihre Lebenspunkte sind nicht sichtbar.
 Auch Insassen können durch Glasscheiben getroffen werden. Karosserie und
-Pfosten schirmen sie ab. Beide Sitze haben eine eigene Trefferzone.
+Pfosten schirmen sie ab. Die Trefferfläche der Scheibe bewegt sich mit
+dem Glas. Beide Sitze haben eine eigene Trefferzone.
 Wird eine Person im Wagen verletzt, bremst das Fahrzeug und aktiviert
 den Warnblinker. Beim Neustart des freien Spiels sind die Figuren wieder da.
 
@@ -198,13 +215,21 @@ Was dich in der Schicht erwartet
   Personen öffnest du das Tor und schließt es nach dem Durchgang wieder.
 
 • Im Hof erreichst du die Torwache über die offene Seitentür. Sieh dir
-  die Kamerabilder am Schreibtisch an und melde den Fund über Funk.
+  die drei laufenden Kamerabilder am Schreibtisch an. Richte den Blick
+  auf einen Bildschirm und drücke E. Im Kameramenü wechselst du mit
+  1, 2 und 3 die Ansicht. Zum Lesen des Wachbuchs schau auf die offenen
+  Seiten und drücke E. Mit Tab öffnest du es von unterwegs.
 
-• Beim Kontrollgang erfasst du vier Lesegeräte. Auf dem Weg kann eine
-  Gefahrenstelle auftauchen. Stell das Warnschild auf und ruf den Hausdienst.
+• Beim Kontrollgang erfasst du vier Lesegeräte. Halte E an jedem Gerät
+  gedrückt, bis der Scan bestätigt ist. Auf dem Funkgerät siehst du den
+  Fortschritt. Lässt du los oder entfernst dich, kannst du neu ansetzen.
+  Bei einer Gefahrenstelle stellst du das Warnschild auf und rufst den
+  Hausdienst.
 
 • An der Fahrzeugzufahrt überprüfst du den Lieferschein. Der Lieferwagen
-  braucht für die Ein- und Ausfahrt eine freie Fahrspur.
+  braucht für die Ein- und Ausfahrt eine freie Fahrspur. Nach dem Entladen
+  gehen die Rückfahrlichter an. Warte, bis der Wagen vor der Zufahrt
+  steht, und schließe das Tor.
 
 • Für die Streifenfahrt holst du den Dienstwagen. Folge den gelben Markierungen
   auf der Karte. Halte an der Nordallee für die Funkmeldung an. Nach der
@@ -232,15 +257,20 @@ Bleibt ein Tor offen, tritt zur Seite und lass den Durchgang frei.
 Wenn ein Fahrmanöver blockiert wird, halte an, wechsle mit C die Ansicht
 und fahre vorsichtig zurück. In den Einstellungen kannst du auch die
 Mausgeschwindigkeit ändern, das Funkgerät ausblenden oder die Grafik anpassen.
-Starte mit „Ausgewogen“. Bei Rucklern probiere „Schnell“ oder ein kleineres
-Fenster. „Fein“ nutzt zusätzliche Kantenglättung und genauere Spiegelungen.
+Starte mit „Ausgewogen“ und „3D-Auflösung“ auf „Auto“. Bei Rucklern
+probiere „Schnell“. „Fein“ nutzt präzisere Spiegelungen und zusätzliche
+Kontaktschatten.
 Unter „Kamera und Leistung“ kannst du die Bildrate einblenden und begrenzen,
 VSync umschalten, das Sichtfeld und die Lenkgeschwindigkeit anpassen und
 die Kamerabewegung reduzieren. Für eine ruhige Sicht wähle „Aus“.
-Die Grafikautomatik senkt bei anhaltend niedriger Bildrate Details wie
-Schatten und Spiegel. Bei stabiler Leistung kehrt sie schrittweise bis zu
-deiner gewählten Grafikstufe zurück. Unter „Kamera und Leistung“ lässt
-sie sich abschalten. Die Bildschirmauflösung bleibt immer unverändert.
+Die Grafikautomatik passt bei niedriger Bildrate zuerst die Auflösung
+der 3D-Welt und dann Details wie Schatten und Spiegel an. Schrift und
+Menüs bleiben im Originalformat. Bei stabiler Leistung kehrt sie Schritt
+für Schritt zur gewählten Qualität zurück.
+Unter „Spiel und Anzeige“ kannst du die 3D-Auflösung zwischen 50 und 100 %
+fest einstellen. Die Automatik verändert diesen Wert dann nicht mehr.
+Schaltest du die Grafikautomatik unter „Kamera und Leistung“ ganz aus,
+bleibt „Auto“ bei 100 %. Mit der Bildrate siehst du den aktuellen Wert.
 Mit F4 oder in den Einstellungen kannst du Regen auswählen. Im Cockpit hörst
 du die Scheibenwischer. Draußen ändern sich die Schrittgeräusche.
 

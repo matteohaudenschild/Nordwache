@@ -45,8 +45,10 @@ func go():
 		var v=c.speed
 		g.key_press(KEY_E)
 		check(not b.driving and c.yielding>0.,"Anhalten "+str(i)+" "+str(s.prompt()))
-		update(64)
-		check(c.speed<.5,"Stillstand "+str(i))
+		for j in 229:
+			if c.speed<.0001:break
+			update(1)
+		check(c.speed<.001,"Stillstand "+str(i))
 		print("Weg bis Stopp ",i," ",v," m/s ",b.pos.distance_to(c.pos))
 		b.pos=c.pos-b.right(c.yaw)*1.61
 		b.yaw=c.yaw-PI*.5

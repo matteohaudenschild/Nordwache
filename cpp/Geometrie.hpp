@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <bit>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
@@ -77,12 +78,14 @@ vector<Tangent> tangents(const Surface& s){
  return result;
 }
 bool pbrMat(const string& m){
- for(const char* x:{"asphalt","pflaster","stein","platte","rasen","klinker","kies","rinde","putz","stoff","leder","mosaik","beton","plattenweg","sandstein","holz","dach"})if(m==x)return true;
+ for(const char* x:{"asphalt","pflaster","stein","platte","rasen","klinker","kies","rinde","putz","stoff","leder","mosaik","beton","plattenweg","sandstein","holz","auflage","dach"})if(m==x)return true;
  return false;
 }
 using Model=std::map<string,Surface>;
 std::map<string,Model> scene;
 vector<Rect> bounds;
+struct Crossing{float x,z,w,d;};
+vector<Crossing> crossings;
 struct Instance{V pos;float angle;V scl;};
 std::map<string,vector<Instance>> copies;
 void place(const string& group,V p,float yaw=0,V scale={1,1,1}){copies[group].push_back({p,yaw,scale});}
@@ -102,6 +105,19 @@ void tri(V a,V b,V c,C col,const string &mat="base"){
  s.indices.insert(s.indices.end(),{i,i+2,i+1});
 }
 void panel(V p,V h,V v,C col,const string& m="base",float u=1,float t=1,float ao=1){
+ if(m=="fahrbahnfarbe"){
+  // Abstand zur nächsten Kante in Metern, an der Mittelachse geteilt.
+  // Dadurch bekommt der kurze Querstrich dieselbe Lackkante wie die Fahrspur.
+  if(h.length()<v.length()){V old=h;h=v;v=-old;}
+  float r=.5f*v.length();V n=h.cross(v).unit(),a=p-h*.5f-v*.5f;
+  auto &s=(*mesh)[m];int i=static_cast<int>(s.verts.size());
+  for(V q:{a,a+h,a+h+v,a+v})s.add(q,n,col,{0,r});
+  V mid=h*.5f-h.unit()*r;
+  s.add(p-mid,n,col,{r,r});s.add(p+mid,n,col,{r,r});
+  s.indices.insert(s.indices.end(),{i,i+5,i+1,i+1,i+5,i+2,i+2,i+4,i+3,i+3,i+4,i});
+  if(mid.length()>.0001f)s.indices.insert(s.indices.end(),{i,i+4,i+5,i+2,i+5,i+4});
+  return;
+ }
  V a=p-h*.5f-v*.5f;quad(a,a+h,a+h+v,a+v,col,m,u,t,0,0,ao);
 }
 void cuboid(V p,V dx,V dy,V dz,C c,const string& m="base",float texel=0,float ao=.91f){
@@ -115,6 +131,13 @@ void box(V p,V size,C c,const string& m="base",float texel=0,float ao=.91f){cubo
 void solid(V p,V size,C c,const string& m="base",float texel=0,float ao=.91f){box(p,size,c,m,texel,ao);block(p.x,p.z,size.x,size.z,p.y+.5f*size.y);}
 void floorAt(float x,float z,float w,float d,C c,const string& m="base",float scale=1,float y=0){
  panel({x,y,z},X*w,-Z*d,c,m,w/scale,d/scale);
+}
+// Aus derselben Maßangabe entstehen die Farbe und das Sichtfeld des Verkehrs.
+void zebra(V p,V h,float size,float gap,float stripe,C col){
+ V f=h.cross(Y);
+ float total=10*gap+stripe;
+ crossings.push_back({p.x,p.z,abs(h.x)*size+abs(f.x)*total,abs(h.z)*size+abs(f.z)*total});
+ for(int j=-5;j<=5;j++)panel(p+f*(j*gap),h*size,-f*stripe,col,"fahrbahnfarbe");
 }
 void rod(V a,V b,float w,float h,C col,const string& mat="base"){
  V x=b-a,z=x.cross(abs(x.unit().y)>.95f?Z:Y).unit()*w;
@@ -168,6 +191,24 @@ void polished(Surface& s){
   }
  }
 }
+// Die Formgeneratoren erzeugen zunächst einzelne Flächen. Zusammenlegen
+// erst nach Normalen und Raumlicht. Nur bitgleiche Attribute dürfen sich
+// einen Index teilen. Materialien mit separaten Tangenten bleiben unverändert.
+void index_surface(Surface& src){
+ struct Corner{V p,n; C light; UV uv;};
+ static_assert(sizeof(Corner)==48);
+ using Key=std::array<uint32_t,12>;
+ std::map<Key,int> ids;
+ Surface dst;
+ dst.indices.reserve(src.indices.size());
+ for(auto i:src.indices){
+  Corner p{src.verts[i],src.norms[i],src.cols[i],src.uv[i]};
+  auto [entry,fresh]=ids.try_emplace(std::bit_cast<Key>(p),static_cast<int>(dst.verts.size()));
+  if(fresh)dst.add(p.p,p.n,p.light,p.uv);
+  dst.indices.push_back(entry->second);
+ }
+ src=std::move(dst);
+}
 void saveWorld(const string& path){
  std::ofstream file(path,std::ios::binary);
  if(!file)throw std::runtime_error("Ausgabedatei nicht gefunden");
@@ -182,6 +223,7 @@ void saveWorld(const string& path){
     float q=mat=="leder"?.157f:.267f;
     for(auto& uv:s.uv){uv.u*=q;uv.v*=q;}
    }
+   if(!pbrMat(mat))index_surface(s);
    printString(file,mat);count(s.verts.size());count(s.indices.size());
    arrayOut(file,s.verts);arrayOut(file,s.norms);arrayOut(file,s.cols);arrayOut(file,s.uv);arrayOut(file,s.indices);
    bool has=pbrMat(mat);count(has);
@@ -192,6 +234,7 @@ void saveWorld(const string& path){
  }
  count(copies.size());
  for(auto& [key,group]:copies){printString(file,key);count(group.size());arrayOut(file,group);}
+ count(crossings.size());arrayOut(file,crossings);
  std::cout<<tris<<" Dreiecke, "<<bounds.size()<<" Hindernisse, "<<file.tellp()<<" Bytes\n";
 }
 const C white=0xffffff,metal=0xa7b0b4,steel=0x46525b,iron=0x303d48,coal=0x152536,black=0x0f1822,

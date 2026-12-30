@@ -117,12 +117,13 @@ func wipers(b,inside:bool):
 
 func foot_contact(s,b,landed:bool):
 	var sprint:float=b.run_amount
-	var pitch:float=.956+.084*sprint+.024*sin(float(b.step_count)*1.76)
+	var lower:float=b.duck
+	var pitch:float=.956+.084*sprint-.059*lower+.024*sin(float(b.step_count)*1.76)
 	if s.in_booth():
-		custom("tritt"+str(b.step_count%4),-25. if not landed else -21.,pitch)
+		custom("tritt"+str(b.step_count%4),-25.-6.4*lower if not landed else -21.,pitch)
 		return
 	var surface="nass" if s.k.wetter.regen else "sohle"
-	var gain=(-20.6 if s.k.wetter.regen else -17.8)+2.4*sprint
+	var gain=(-20.6 if s.k.wetter.regen else -17.8)+2.4*sprint-6.4*lower
 	if landed:
 		custom(surface+str((b.step_count+1)%6),gain+1.6,pitch*.884)
 		custom("tritt0",-25.,.827)
@@ -149,11 +150,15 @@ func update(s,b,dt:float,playing:bool,menu:bool):
 		tap.pitch_scale=.73 if b.indicators.active!=0 else .518
 		tap.play()
 		index=(index+1)%players.size()
-	if in_car and b.motor.gear<0 and b.optics.closest<2.8:
+	# Vorn ertönt die Einparkhilfe nur während der Annäherung. Der
+	# höhere Ton ist auch ohne Blick auf die drei Distanzfelder erkennbar.
+	var front=in_car and b.optics.front and b.speed>.12 and b.optics.closest<1.48 and not b.handbrake
+	if front or (in_car and b.motor.gear<0 and b.optics.closest<2.8):
 		park_timer-=dt
 		if park_timer<=0.:
-			play("rangieren")
-			park_timer=.111+.622*smoothstep(.22,2.77,b.optics.closest)
+			if front:custom("rangieren",-28.5,1.18)
+			else:play("rangieren")
+			park_timer=.116+.63*smoothstep(.16,1.48 if front else 2.77,b.optics.closest)
 	else:park_timer=0.
 	var rpm:float=clampf(b.motor.rpm,740.,5550.)
 	var pedal:float=b.motor.pedal

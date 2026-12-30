@@ -26,6 +26,13 @@ var wave_state:=0.
 var world
 var pose_time:=0.
 var last_pose:=-1.
+func prepare_outfit():
+	if outfit:return
+	outfit=preload("res://code/Darsteller.gd").new()
+	outfit.visible=false
+	add_child(outfit)
+	outfit.create(world,nr)
+
 func lod(eye:Vector2):
 	if not visible:return
 	var d=flat().distance_squared_to(eye)
@@ -39,10 +46,7 @@ func lod(eye:Vector2):
 	if near==close_view:
 		if near:outfit.set_tier(lod_step)
 		return
-	if near and not outfit:
-		outfit=preload("res://code/Darsteller.gd").new()
-		add_child(outfit)
-		outfit.create(world,nr)
+	if near and not outfit:prepare_outfit()
 	near=near and outfit and outfit.actor.mesh!=null
 	close_view=near
 	if outfit:

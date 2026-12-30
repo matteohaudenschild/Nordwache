@@ -3,6 +3,7 @@
 #pragma once
 #include "Geometrie.hpp"
 #include <limits>
+#include <thread>
 
 namespace Raumlicht {
 float get(V v,int axis){return axis==0?v.x:axis==1?v.y:v.z;}
@@ -85,6 +86,44 @@ bool solid(const string& s){
  for(const char* x:{"glas","autoglas","scheibe","glasbuero","spiegel","spiegel_r","spiegel_l","tropfen","shade","schein","lichtkegel","fenster","licht","signal","laub"})if(s==x)return false;
  return true;
 }
+// Zwischenräume unter den bewegungslosen Tischobjekten sind viel kleiner
+// als ein Texel der Sonnenkarte. Indirektes Licht und die breite Leuchte
+// über dem Arbeitsplatz werden daher einmal beim Bauen abgetastet.
+void tischlicht(const Baum& tree){
+ constexpr int width=1536,height=320,rays=26;
+ vector<uint8_t> result(width*height);
+ vector<V> cone;
+ for(int i=0;i<rays;i++){
+  float a=i*2.39996323f,t=(i+.372f)/rays;
+  cone.emplace_back(cos(a)*sqrt(t),sqrt(1.f-t),sin(a)*sqrt(t));
+ }
+ auto rows=[&](int row){
+  for(int y=row;y<height;y+=4)for(int x=0;x<width;x++){
+   V p{10.41f+((x+.5f)/width-.5f)*4.85f,.91296f,10.8f+((y+.5f)/height-.5f)*.968f};
+   V q=V(abs(p.x-10.205f)-.3895f,0,abs(p.z-10.536f)-.1455f);
+   if(sqrt(std::pow(max(0.f,q.x),2.f)+std::pow(max(0.f,q.z),2.f))<.029f)p.y+=.0047f;
+   float ao=0.f;
+   for(V dir:cone){
+    float d=tree.shoot(p,dir,.38f);
+    ao+=std::pow(1.f-d/.38f,2.f);
+   }
+   float shade=0.f;
+   for(int k=0;k<11;k++){
+    V light{10.43f+((k+.5f)/11.f-.5f)*4.94f,2.617f,9.45f+((k*7%11-5.f)/11.f)*.55f};
+    float d=tree.shoot(p,(light-p).unit(),1.42f);
+    shade+=1.f-d/1.42f;
+   }
+   float value=1.f-ao*.984f/rays-shade*.425f/11.f;
+   result[size_t(y)*width+x]=uint8_t(std::clamp(value,.21f,1.f)*255.f+.5f);
+  }
+ };
+ std::thread a(rows,1),b(rows,2),c(rows,3);
+ rows(0);
+ a.join();b.join();c.join();
+ std::ofstream out("art/pultlicht.nord",std::ios::binary);
+ arrayOut(out,result);
+ if(!out)throw std::runtime_error("Lichtkarte des Pults fehlt");
+}
 void bake(const string& key,float limit,float strength,int rays){
  if(!scene.contains(key))return;
  auto &obj=scene.at(key);
@@ -98,6 +137,7 @@ void bake(const string& key,float limit,float strength,int rays){
  if(tree.triangles.empty())return;
  tree.nodes.reserve(tree.triangles.size());
  tree.nodes.resize(1);tree.build(0,0,(int)tree.triangles.size());
+ if(key=="wachpult")tischlicht(tree);
  vector<V> samples;
  for(int j=0;j<rays;j++){
   float t=(j+.37f)/rays;
@@ -123,17 +163,21 @@ void bake(const string& key,float limit,float strength,int rays){
     }
     entry->second=std::clamp(1.f-total*strength/float(rays),.47f,1.f);
    }
-   if(mat=="velours"||mat=="zierleiste")s.cols[i].a=entry->second;
+   if(mat=="velours"||mat=="zierleiste"||mat=="wurzelholz")s.cols[i].a=entry->second;
    else s.cols[i]=s.cols[i]*entry->second;
   }
  }
  std::cout<<"Raumlicht "<<key<<" "<<field.size()<<" Abtastpunkte\n";
 }
 void compute(){
- bake("cockpit",.234f,.763f,38);
- bake("lenkrad",.062f,.644f,32);
- for(const char* name:{"hand_l","hand_r","stuetzhand","funkgeraet","pistole","schlitten","stock"})
+ for(int i=0;i<6;i++){
+  string ext=i?std::to_string(i-1):"";
+  bake("cockpit"+ext,.234f,.763f,38);
+  bake("lenkrad"+ext,.062f,.644f,32);
+ }
+ for(const char* name:{"hand_l","hand_r","stuetzhand","funkgeraet","funkdaumen","pistole","schlitten","stock"})
   bake(name,.062f,.542f,28);
+ bake("wachpult",.255f,.66f,28);
  for(const char* name:{"fuss","zufahrt","dienst","koffer","botschaft"})
   bake(name,.686f,.415f,17);
 }

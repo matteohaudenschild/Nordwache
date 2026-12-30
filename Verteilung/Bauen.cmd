@@ -20,7 +20,7 @@ set "ziel=..\.build\werkzeug"
 set "basis=/nologo /platform:x64 /optimize+ /codepage:65001 /r:System.Security.dll /r:System.IO.Compression.dll /r:System.Web.Extensions.dll /resource:PublicKey.txt,Vertrauen /resource:Repository.txt,Repository /win32icon:..\cpp\Nordwache.ico"
 "%cs%" %basis% /target:winexe /r:System.Drawing.dll /r:System.Windows.Forms.dll /resource:..\docs\Vorschau.png,Titel /win32manifest:Anwendung.manifest /out:"%ziel%\Nordwache-Update.exe" "%ziel%\Version.cs" Vertrauen.cs Paket.cs GitHub.cs Fenster.cs
 if errorlevel 1 exit /b 1
-"%cs%" %basis% /target:exe /main:Nordwache.Verwaltung /out:"%ziel%\Nordwache-GitHub.exe" Freigabe.cs Verwaltung.cs Veroeffentlichen.cs Quellstand.cs GitHub.cs Vertrauen.cs Paket.cs
+"%cs%" %basis% /target:exe /main:Nordwache.Verwaltung /out:"%ziel%\Nordwache-GitHub.exe" "%ziel%\Version.cs" Freigabe.cs Verwaltung.cs Veroeffentlichen.cs Quellstand.cs GitHub.cs Vertrauen.cs Paket.cs
 if errorlevel 1 exit /b 1
 echo Fertig. Die Programme liegen in .build\werkzeug.
 exit /b 0

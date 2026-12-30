@@ -2,9 +2,11 @@ extends RefCounted
 # Von der Fahrspur gelöste Fahrzeuge. Lineare und Winkelgeschwindigkeit werden
 # nach dem Stoß in derselben Unterteilung wie beim eigenen Fahrzeug abgebaut.
 var loose=[]
+var lanes=preload("res://code/Vorbeifahrt.gd").new()
 var rebuild_grid:=false
 func reset():
 	loose.clear()
+	lanes.reset()
 	rebuild_grid=false
 
 func begin_tick():
@@ -15,9 +17,11 @@ func begin_tick():
 func shove(car,delta:Vector2,turn:float):
 	if not car in loose:
 		loose.append(car)
+		lanes.block(car)
 		car.slide_origin=car.pos
 		car.slide_yaw=car.yaw
-		car.drift=car.axis*car.speed
+		car.drift=car.velocity()
+		car.spin=car.rotation_rate()
 		car.speed=0.
 		car.interrupted=not car.stationary
 		car.braking=true
@@ -111,31 +115,109 @@ static func manifold(delta:Vector2,side:Vector2,axis:Vector2,width:float,length:
 	if absf(lever)<.115:lever=0.
 	return Vector4(normal.x,normal.y,depth,lever)
 
-func limits(b,car,p:Vector2,yaw:float)->bool:
+# Ein fester Kontakt übt seine Kraft dort aus, wo Stoßfänger oder
+# Karosserie die Fläche berühren. Am schrägen Rand dreht der Wagen ein,
+# statt die vollständige seitliche Geschwindigkeit zu verlieren.
+func solid_impulse(car,n:Vector2,arm:Vector2,curb:=false):
+	var a=arm.cross(n)
+	var speed=-car.drift.dot(n)-a*car.spin
+	if speed<=0.:return
+	var restitution=.073 if speed>1.3 and not curb else .008
+	var impulse=(1.+restitution)*speed/(1.+a*a/car.moment)
+	var tangent=n.orthogonal()
+	var lever=arm.cross(tangent)
+	var skid=car.drift.dot(tangent)+lever*(car.spin+impulse*a/car.moment)
+	var bound=impulse*(.136 if curb else .236)
+	var friction=clampf(-skid/(1.+lever*lever/car.moment),-bound,bound)
+	var change=n*impulse+tangent*friction
+	car.drift+=change
+	car.spin=clampf(car.spin+arm.cross(change)/car.moment,-1.62,1.62)
+	if speed>.48:car.bump(n,impulse)
+	if speed>2.65 and not curb:car.dent(arm,n,speed)
+
+func solid(car,p:Vector2,axis:Vector2,side:Vector2,rect:Rect2)->Vector2:
+	var d=p-rect.get_center()
+	if absf(d.x)>2.6+.5*rect.size.x or absf(d.y)>2.6+.5*rect.size.y:return p
+	var frame=manifold(d,side,axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,rect.size.x*.5,rect.size.y*.5,car.radii)
+	if frame.z<=0.:return p
+	var n=Vector2(frame.x,frame.y)
+	var hit=n.orthogonal()*frame.w-n*reach(side,axis,car.width,car.extent,car.radii,-n)
+	solid_impulse(car,n,hit)
+	return p+n*(frame.z+.0002)
+
+# Nächste Bordsteinkante für alle vier Reifen und alle Fahrzeugtypen.
+# XY ist die Normale zur Fahrbahnmitte, Z der Abstand von der Mitte.
+static func road_edge(b,p:Vector2)->Vector3:
+	var nearest=INF
+	var normal=Vector2.ZERO
+	for z in b.ZS:
+		var d=p.y-z
+		if absf(d)<nearest:
+			nearest=absf(d)
+			normal=Vector2(0.,-signf(d))
+	for x in b.XS:
+		if p.y< -116. and absf(x)<34.:continue
+		if p.y>98. and p.y<174. and not x in b.BRIDGES:continue
+		var d=p.x-x
+		if absf(d)<nearest:
+			nearest=absf(d)
+			normal=Vector2(-signf(d),0.)
+	# Vor der Einfahrt ist der Bordstein abgesenkt.
+	if p.y<19.35 and p.y> -3.4 and p.x>12. and p.x<23.:
+		var inset=maxf(absf(p.x-17.73)-3.225,-2.8-p.y)
+		if inset<nearest-5.973:
+			nearest=5.973+inset
+			normal=Vector2.RIGHT*signf(17.73-p.x) if absf(p.x-17.73)-3.225> -2.8-p.y else Vector2.DOWN
+	return Vector3(normal.x,normal.y,nearest)
+
+# Die Felge sitzt hinter dem Stoßfänger. Erst die Reifen auf der
+# zugewandten Seite drücken gegen den Bordstein. An der abgesenkten
+# Einfahrt und an den Kreuzungen gibt es keine unsichtbare Kante.
+func roadway(b,car,p:Vector2,axis:Vector2,side:Vector2)->Vector2:
+	for wheel in b.k.flotte.hubs[car.key]:
+		var arm=side*wheel.x-axis*wheel.z
+		var edge=road_edge(b,p+arm)
+		if edge.z<5.89:continue
+		var n=Vector2(edge.x,edge.y)
+		var nose=absf(n.dot(axis))
+		var depth=edge.z+.19*nose+.102*absf(n.dot(side))-6.192
+		if depth<=0.:continue
+		if nose>.994 or nose<.006:arm=n*arm.dot(n)
+		solid_impulse(car,n,arm,true)
+		p+=n*(minf(depth,.21)+.0001)
+	var edge:Vector4=b.motor.world_edges
+	for outward in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+		var border=maxf(outward.x*edge.x,outward.x*edge.z)+maxf(outward.y*edge.y,outward.y*edge.w)
+		var extent=reach(side,axis,car.width,car.extent,car.radii,outward)
+		var depth=p.dot(outward)+extent-border
+		if depth>0.:
+			solid_impulse(car,-outward,outward*extent)
+			p-=outward*(depth+.0001)
+	return p
+
+func person(car,p:Vector2,axis:Vector2,side:Vector2,at:Vector2,radius:float)->Vector2:
+	if p.distance_squared_to(at)>8.6:return p
+	var frame=manifold(p-at,side,axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,radius,radius,car.radii,Vector2(radius,radius))
+	if frame.z<=0.:return p
+	var n=Vector2(frame.x,frame.y)
+	var hit=n.orthogonal()*frame.w-n*reach(side,axis,car.width,car.extent,car.radii,-n)
+	solid_impulse(car,n,hit,true)
+	return p+n*(minf(frame.z,.22)+.0002)
+
+func surfaces(b,car,p:Vector2,yaw:float)->Vector2:
 	var side=b.right(yaw)
 	var axis=b.forward(yaw)
-	var a=axis*car.extent
-	var x=side*car.width
-	for point in [p+a+x,p+a-x,p-a+x,p-a-x]:
-		if not b.road(point,0.):return false
+	p=roadway(b,car,p,axis,side)
 	var tile=Vector2i((p/b.CELL).floor())
 	for z in range(tile.y-1,tile.y+2):
 		for h in range(tile.x-1,tile.x+2):
 			for i in b.grid.get(Vector2i(h,z),[]):
-				var rect:Rect2=b.obstacles[i]
-				var d:Vector2=p-rect.get_center()
-				if absf(d.x)>2.6+.5*rect.size.x or absf(d.y)>2.6+.5*rect.size.y:continue
-				if absf(d.x)>absf(a.x)+absf(x.x)+.5*rect.size.x or absf(d.y)>absf(a.y)+absf(x.y)+.5*rect.size.y:continue
-				if absf(d.dot(axis))>car.extent+.5*axis.abs().dot(rect.size):continue
-				if absf(d.dot(side))>car.width+.5*side.abs().dot(rect.size):continue
-				if manifold(d,side,axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,.5*rect.size.x,.5*rect.size.y,car.radii).z>0.:return false
-	for rect in b.dynamic_boxes:
-		if b.in_box(p,car.width,rect) or b.in_box(p+a*.63,car.width,rect) or b.in_box(p-a*.63,car.width,rect):return false
-	if not b.driving and near_body(b.pos-p,axis,car.width,car.extent,car.radii,.283):return false
-	for walker in b.walkers:
-		var r=walker-p
-		if near_body(r,axis,car.width,car.extent,car.radii,.23):return false
-	return true
+				p=solid(car,p,axis,side,b.obstacles[i])
+	for rect in b.dynamic_boxes:p=solid(car,p,axis,side,rect)
+	if not b.driving:p=person(car,p,axis,side,b.pos,.283)
+	p=person(car,p,axis,side,b.guest_pos,.29)
+	for walker in b.walkers:p=person(car,p,axis,side,walker,.235)
+	return p
 
 func transfer(car,other,p:Vector2,axis:Vector2,side:Vector2)->Vector2:
 	if car==other or p.distance_squared_to(other.pos)>27.:return p
@@ -147,7 +229,7 @@ func transfer(car,other,p:Vector2,axis:Vector2,side:Vector2)->Vector2:
 	var size=reach(side,axis,car.width,car.extent,car.radii,-normal)
 	var a=tangent*frame.w-normal*size
 	var b=p+a-other.pos
-	var rel:Vector2=car.drift-other.drift-other.axis*other.speed-a.orthogonal()*car.spin+b.orthogonal()*other.spin
+	var rel:Vector2=car.drift-other.velocity()-a.orthogonal()*car.spin+b.orthogonal()*other.rotation_rate()
 	var speed=-rel.dot(normal)
 	if speed<=0.:return p
 	var ratio:float=car.mass/other.mass if speed>.72 or not other.drift.is_zero_approx() else 0.
@@ -202,24 +284,14 @@ func step(b,dt:float):
 		var car=loose[j]
 		var p:Vector2=car.pos+dt*car.drift
 		var yaw:float=wrapf(car.yaw-dt*car.spin,-PI,PI)
-		if not limits(b,car,p,yaw):
-			yaw=car.yaw
-			if not limits(b,car,p,yaw):
-				var z=Vector2(car.pos.x,p.y)
-				var x=Vector2(p.x,car.pos.y)
-				if absf(car.drift.x)>.02 and limits(b,car,x,yaw):
-					p=x
-					car.drift.y=0.
-				elif absf(car.drift.y)>.02 and limits(b,car,z,yaw):
-					p=z
-					car.drift.x=0.
-				else:
-					p=car.pos
-					car.drift=Vector2.ZERO
-				car.spin*=.26
+		p=surfaces(b,car,p,yaw)
+		var prior=p
 		p=resolve(b,car,p,yaw)
+		if p!=prior:p=surfaces(b,car,p,yaw)
 		if Vector2i((p/b.traffic.CELL).floor())!=Vector2i((car.pos/b.traffic.CELL).floor()):rebuild_grid=true
+		if car.park:car.park.pushed(b,car,p,yaw)
 		car.pos=p
+		car.slide_moved=true
 		car.yaw=yaw
 		car.axis=b.forward(yaw)
 		car.model.position=b.xyz(p,car.suspension)

@@ -1,4 +1,5 @@
 #pragma once
+#include "Skalen.hpp"
 // Vier unabhängige UV-Bereiche für die Folierung. Maße und Achsen wie in
 // Werkstatt/Fahrzeuge.py. Beide Türen tragen vorwärts lesbare Schriftzüge.
 void fuhrpark(){
@@ -28,32 +29,7 @@ void fuhrpark(){
  p.line(hell,4,1162,1497,1910,1497);
  p.line(0xadc2c8,4,1254,1737,1820,1737);
  p.save(L"folierung");
- // Gehäuse der digitalen Instrumente mit präziser Teilung.
- Canvas d(1536,576,0x080f16);
- for(int dial=0;dial<2;dial++){
-  float cx=dial?1245.f:291.f;
-  d.ellipse(0x101b23,cx,288,273,273);
-  d.ring(0x314453,4,cx,288,273,273);
-  d.ring(0x1d323f,16,cx,288,224,224);
-  int steps=dial?40:32;
-  for(int i=0;i<=steps;i++){
-   float a=-2.095f+i*4.19f/steps;
-   float x=sin(a),z=-cos(a),end=i%4?245:224;
-   int color=(!dial&&i>=25)?0xff6253:i%4?0x94a9b5:0xe9f9ff;
-   d.line(color,i%4?3:6,cx+x*257,288+z*257,cx+x*end,288+z*end);
-   if(i%4==0){
-    auto s=to_wstring(dial?i*5:i/4);
-    d.label(s,color,cx+x*194,288+z*194,24*s.size(),44,L"Bahnschrift");
-   }
-  }
-  d.label(dial?L"km/h":L"× 1000",0x9caab5,cx,387,dial?89:103,28);
-  d.ring(0x21c8c0,3,cx,288,109,109);
- }
- d.line(0x36525d,2,619,102,916,102);
- d.label(L"REVIER   21",0xc3e7ed,768,63,198,33,L"Bahnschrift");
- d.label(L"SICHERHEIT  NORD",0x8eb4bb,768,470,246,27,L"Bahnschrift");
- d.line(0x36525d,2,619,431,916,431);
- d.save(L"instrumente");
+ skalen();
  Canvas mon(1024,608,0x0a141c);
  mon.fill(0x182b38,0,0,1024,84);
  mon.label(L"FUNK       /       LEITSTELLE",0xe7f3f5,270,42,414,39,L"Bahnschrift");

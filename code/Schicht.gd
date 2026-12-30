@@ -4,10 +4,13 @@ signal notice(text:String,kind:String)
 signal panel(key:String)
 signal tone(key:String)
 signal checkpoint
+signal reader_result(index:int,valid:bool)
 const Figur=preload("res://code/Figur.gd")
 const ADDRESS=Vector2(5.5,11.816)
 const TRUCK_GATE=Vector2(17.743,11.795)
 const DOOR=Vector2(7.23,9.43)
+const JOURNAL=preload("res://code/Wachbuch.gd")
+const DESK=preload("res://code/Wachpult.gd")
 const SCREEN=Vector2(9.18,10.48)
 const GUEST=Vector2(5.18,13.62)
 const PATROL=[Vector2(-21.46,3.53),Vector2(1.385,-20.47),Vector2(22.7,-8.6),Vector2(-20.32,13.13)]
@@ -51,6 +54,7 @@ var shards:MeshInstance3D
 var barrier:MeshInstance3D
 var others: Array=[]
 var population:Array=[]
+var prepared:=false
 var traffic=preload("res://code/Verkehr.gd").new()
 var paths:Array=[]
 var detour:=false
@@ -126,6 +130,7 @@ func routes():
 	crossing_wait.resize(paths.size())
 	walking_lag.resize(paths.size())
 func restore_people():
+	prepared=false
 	crossing_wait.fill(0.)
 	walking_lag.fill(0.)
 	crossings.clear()
@@ -149,24 +154,28 @@ func restore_people():
 		p.lod(b.where())
 	colleague.lod(b.where())
 
+func leave_duty(reason:String):
+	if free_mode:return
+	free_mode=true
+	b.free_mode=true
+	duty=8
+	phase="frei"
+	guest_at=HIDE
+	clear_scan()
+	refugees=true
+	record("Schicht abgebrochen · "+reason,"fehler")
+	notice.emit(reason+". Freies Spiel. Du kannst im Hauptmenü den letzten Dienststand laden.","fehler")
+	tone.emit("nein")
+
 func alarm(p,damage:int,at:Vector3):
 	p.harm(damage,at,b)
-	if not free_mode:
-		free_mode=true
-		b.free_mode=true
-		duty=8
-		phase="frei"
-		guest_at=HIDE
-		clear_scan()
-		refugees=true
-		record("Schicht abgebrochen · Person verletzt","fehler")
-		notice.emit("Schicht abgebrochen. Du spielst frei weiter. Im Hauptmenü kannst du den letzten Dienststand laden.","fehler")
-		tone.emit("nein")
+	leave_duty("Person verletzt")
 	sync_models()
 
 const WAITING=[Vector2(5.18,13.62),Vector2(3.43,14.23),Vector2(1.69,14.21)]
 var van:MeshInstance3D
 var van_z:=50.
+var ramp=preload("res://code/Anlieferung.gd").new()
 var drop_timer:=0.
 var drive_i:=0
 var speed_warn:=0.
@@ -207,6 +216,8 @@ func setup(world,player):
 		var fig:=Figur.new()
 		add_child(fig)
 		fig.build(k,id,HIDE)
+		# Die Besuchermodelle und ihre Ausweise beim gemeinsamen Aufbau laden.
+		fig.prepare_outfit()
 		fig.visible=false
 		visitors.append(fig)
 	add_child(traffic)
@@ -259,6 +270,12 @@ func gen_visits():
 	cargo_error=bool(randi()%2)
 	cargo_verified=false
 
+# Im Hauptmenü ist der Ausgangszustand bereits hergestellt. Ein erneuter
+# Durchlauf durch den gesamten Fuhrpark beim ersten Bild ist unnötig.
+func stand_by():
+	restore_people()
+	prepared=true
+
 func begin(idx:int,free:=false):
 	day=idx
 	free_mode=free
@@ -291,6 +308,7 @@ func begin(idx:int,free:=false):
 	drive_i=0
 	drop_timer=0.
 	van_z=50.
+	ramp.reset()
 	van_blocked=false
 	speed_timer=0.
 	speed_warn=0.
@@ -299,7 +317,9 @@ func begin(idx:int,free:=false):
 	clear_scan()
 	k.set_time(float(day))
 	b.reset()
-	restore_people()
+	if not prepared:restore_people()
+	else:traffic.refresh(b.where(),true)
+	prepared=false
 	gen_visits()
 	if free:
 		duty=8
@@ -493,8 +513,11 @@ func prompt() -> Array:
 	if in_booth():
 		if not colleague.dead and b.pos.distance_to(b.PHILIPP)<1.07 and b.pos.x>11.26:
 			return ["talk","E","Mit Philipp sprechen"]
-		if b.pos.distance_to(SCREEN)<2.82:
-			return ["desk","E","Wachbuch übergeben" if duty==7 else "Kameras ansehen"]
+		var aimed=DESK.aimed(b.camera)
+		if b.pos.distance_to(SCREEN)<2.82 or (aimed>=0 and b.camera.global_position.distance_squared_to(DESK.center(aimed))<7.96):
+			if duty==7:return ["desk","E","Wachbuch übergeben"]
+			if JOURNAL.aimed(b.camera):return ["book","E","Wachbuch lesen"]
+			return ["desk","E","Kameras ansehen" if aimed==-1 else FEEDS[aimed]+" vergrößern"]
 		return [] if colleague.dead else ["talk","E","Mit Philipp sprechen"]
 	if duty==3:
 		var dist:float=b.pos.distance_to(EVENTS[hazard_id])
@@ -514,7 +537,9 @@ func prompt() -> Array:
 		if duty==5 and phase=="check":return ["cargo","E","Lieferung prüfen"]
 		return gate_action(true,"E")
 	var nearby=traffic.nearby_car()
-	if nearby:return ["car","E",traffic.message(nearby)]
+	if nearby:
+		if traffic.can_release(nearby):return ["car","E",traffic.message(nearby),"release"]
+		return ["car","E",traffic.message(nearby)]
 	if duty==0:return ["radio","R","Dienstbeginn melden"]
 	return []
 
@@ -544,6 +569,7 @@ func interact():
 			panel.emit(action)
 		"small":toggle_small()
 		"big":toggle_big()
+		"book":panel.emit("buch")
 		"desk":
 			if duty==7:
 				if small_open or big_open:
@@ -557,7 +583,7 @@ func interact():
 				elif small>.03 or big>.03:hint("Die Tore schließen noch.")
 				else:panel.emit("report")
 			else:
-				camera_i=0
+				camera_i=maxi(0,DESK.aimed(b.camera))
 				panel.emit("cctv")
 		"car":
 			var next=traffic.nearby_car()
@@ -591,6 +617,14 @@ func interact():
 		"talk":
 			if free_mode: radio("Philipp hier. Die Torsteuerung, Kameras und der Dienstwagen sind einsatzbereit.")
 			else: radio("Philipp hier. "+objective())
+
+func clear_traffic()->bool:
+	if b.driving:return false
+	var action=prompt()
+	if action.size()<4 or action[3]!="release" or not traffic.release_signal():return false
+	hint("Weiterfahrt freigegeben. Lass die Fahrspur frei.")
+	tone.emit("klick")
+	return true
 
 func send_radio():
 	if b.driving and duty!=6:
@@ -728,10 +762,21 @@ func gate_occupied(large:bool) -> bool:
 	var zone=Rect2(center-Vector2(extent,.415),Vector2(extent*2,.83))
 	if not b.driving and b.in_box(b.pos,.34,zone):return true
 	if guest_at!=HIDE and b.in_box(guest_at,.32,zone):return true
-	if large and van.visible and absf(van_z-11.795)<2.661:return true
-	for j in [-1,0,1]:
-		if b.in_box(b.car_pos+b.forward(b.car_angle)*j*1.153,.98,zone):return true
+	if b.CONTACT.manifold(b.car_pos-center,b.right(b.car_angle),b.forward(b.car_angle),b.motor.half_width,b.motor.half_length,Vector2.RIGHT,Vector2.UP,extent,.415,b.motor.radii).z>.0:return true
+	# Nach einem Unfall oder Fahrzeugwechsel können auch fremde Wagen im
+	# Tor stehen. Der zuletzt geplante Weg ist dann keine gültige Position.
+	var van_car=traffic.delivery
+	if van_car and van.visible and van_car!=traffic.active and gate_car(van_car,center,extent):return true
+	for car in traffic.contact.lanes.parked:
+		if car!=traffic.active and car!=van_car and gate_car(car,center,extent):return true
+	for passenger in traffic.dismounted:
+		if not passenger.dead and b.in_box(passenger.flat(),.29,zone):return true
 	return false
+
+func gate_car(car,center:Vector2,extent:float)->bool:
+	var delta:Vector2=car.pos-center
+	if absf(delta.y)>3.2 or absf(delta.x)>extent+2.7:return false
+	return b.CONTACT.manifold(delta,Vector2(-car.axis.y,car.axis.x),car.axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,extent,.415,car.radii).z>0.
 
 # Die Anzeige und der Schalter verwenden dieselbe Freigabe. Während jemand
 # das Tor benutzt, entsteht keine irreführende Aufforderung zum Schließen.
@@ -790,11 +835,13 @@ func clear_scan():
 func scan_tick(dt:float):
 	if not scanning:return
 	if (not auto_hold and not b.pad.scan and not Input.is_key_pressed(KEY_E)) or scan_i<0 or b.pos.distance_to(PATROL[scan_i])>2.17 or b.driving:
+		reader_result.emit(scan_i,false)
 		clear_scan()
 		return
 	hold+=dt/1.26
 	if hold>=1.:
 		scans[scan_i]=true
+		reader_result.emit(scan_i,true)
 		success(STATION[scan_i]+" · Kontrollpunkt erfasst")
 		if scan_i==defect and not free_mode and not cleared:
 			phase="glass"
@@ -831,7 +878,7 @@ func sync_models():
 	shards.position=b.xyz(GLASS[defect])
 	barrier.visible=shards.visible and (cleared or phase=="safety")
 	barrier.position=b.xyz(GLASS[defect]+Vector2(.44,.364))
-	traffic.delivery_update(active and duty==5 and van_z<33.7,van_z)
+	traffic.delivery_update(active and duty>=5 and van_z<33.7,van_z)
 	b.dynamic_boxes.clear()
 	if not colleague.dead:b.dynamic_boxes.append(Rect2(b.PHILIPP-Vector2(.23,.18),Vector2(.46,.36)))
 	b.dynamic_boxes.append(Rect2(k.small_gate.position.x-1.465,11.72,2.93,.19))
@@ -887,40 +934,38 @@ func tick_visit(dt:float):
 func truck_space(z:float) -> bool:
 	var rectangle:=Rect2(16.6,z-2.31,2.286,4.64)
 	if not b.driving and b.in_box(b.pos,.421,rectangle):return false
-	for i in [-1,0,1]:
-		if b.in_box(b.car_pos+b.forward(b.car_angle)*1.153*i,1.,rectangle):return false
+	var center=rectangle.get_center()
+	if b.CONTACT.manifold(b.car_pos-center,b.right(b.car_angle),b.forward(b.car_angle),b.motor.half_width,b.motor.half_length,Vector2.RIGHT,Vector2.UP,rectangle.size.x*.5,rectangle.size.y*.5,b.motor.radii).z>.0:return false
+	for car in traffic.contact.lanes.parked:
+		if car==traffic.active or car==traffic.delivery:continue
+		if b.CONTACT.manifold(car.pos-center,Vector2(-car.axis.y,car.axis.x),car.axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,rectangle.size.x*.5,rectangle.size.y*.5,car.radii).z>.0:return false
 	return true
 
 func tick_cargo(dt:float):
 	van_blocked=false
+	ramp.interval=dt
 	match phase:
 		"clear":
-			if not truck_space(16.51) or not truck_space(12.37) or not truck_space(8.13) or not truck_space(4.5):
+			if not truck_space(ramp.BAY) or not truck_space(12.37) or not truck_space(8.13) or not truck_space(4.5):
 				if not b.driving and b.pos.x>16.12 and b.pos.x<19.32 and b.pos.y>1.0 and b.pos.y<19.29:van_blocked=true
 				return
 			if big_open:
 				big_open=false
 				tone.emit("tor")
 			if big>.015:return
-			van_z=16.48
+			van_z=ramp.BAY
+			ramp.reset()
 			phase="check"
 			tone.emit("klick")
 		"enter","back":
-			if big<.996 or traffic.delivery.yielding>0.:return
-			var target:float=3.62 if phase=="enter" else 27.83
-			var tmp:float=move_toward(van_z,target,dt*(2.834 if phase=="enter" else 3.64))
-			if not truck_space(tmp):
-				van_blocked=true
-				if stopped_msg<=0:
-					hint("Fahrspur belegt. Lass den Lieferwagen passieren.")
-					stopped_msg=3.
-				return
-			van_z=tmp
-			if phase=="enter" and van_z<=3.63:
+			if big<.996:return
+			ramp.step(self,dt)
+			if not ramp.completed:return
+			if phase=="enter":
 				phase="unload"
 				drop_timer=3.1
 				hint("Die Waren werden entgegengenommen.")
-			elif phase=="back" and van_z>=16.58:
+			elif phase=="back":
 				phase="close"
 				hint("Lieferung abgeschlossen. Schließe die Zufahrt.")
 		"unload":
@@ -931,7 +976,6 @@ func tick_cargo(dt:float):
 				tone.emit("klick")
 		"close":
 			if not big_open and big<.002:
-				van_z=50.
 				change(6,"road")
 				record("Fahrzeugzufahrt geschlossen")
 				radio("Nord 21, starte die Streifenfahrt. Die erste Meldestelle ist in der Oststraße.")
@@ -958,6 +1002,10 @@ func tick(dt:float):
 	speed_warn=maxf(0.,speed_warn-dt)
 	stopped_msg=maxf(0.,stopped_msg-dt)
 	clearance_warning=maxf(0.,clearance_warning-dt)
+	# Vor dem nächsten automatischen Speichern die Schicht beenden, falls
+	# ein Zusammenstoß den Transporter von seinem geplanten Weg geschoben hat.
+	if duty==5 and van.visible and traffic.delivery.interrupted:
+		leave_duty("Unfall an der Zufahrt")
 	snapshot_timer+=dt
 	if snapshot_timer>12.:
 		checkpoint.emit()
@@ -1007,6 +1055,8 @@ const DRIVER=["pos","car_pos","yaw","pitch","car_angle","driving","cockpit","lig
 const HAZARD=["defect","cleared"]
 func snapshot() -> Dictionary:
 	var data={"version":2,"dents":traffic.active.finish.dents.duplicate(),"wheels":b.motor.spin.duplicate()}
+	data["lenkung"]=Vector2(b.steer,b.motor.lock)
+	data["bordstein"]=b.motor.lift.duplicate()
 	for key in FIELDS+HAZARD:data[key]=get(key)
 	for key in DRIVER:data[key]=b.get(key)
 	return data
@@ -1042,9 +1092,14 @@ func resume(data:Dictionary) -> bool:
 	active=true
 	b.reset()
 	restore_people()
+	ramp.reset()
 	for key in FIELDS+HAZARD:set(key,data[key])
 	for visitor in visitors:visitor.set_flat(HIDE)
 	for key in DRIVER:b.set(key,data[key])
+	if duty==5 and van_z>ramp.BAY and van_z<17. and truck_space(ramp.BAY):
+		# Frühere Dienststände verwendeten einen weiter hinten gelegenen
+		# Wartepunkt. Nur in eine freie Bucht versetzen.
+		van_z=ramp.BAY
 	b.free_mode=free_mode
 	var dents=data.get("dents",[])
 	if dents is Array:
@@ -1057,13 +1112,26 @@ func resume(data:Dictionary) -> bool:
 	if wheels is PackedFloat32Array and wheels.size()==4:
 		for i in 4:
 			if is_finite(wheels[i]):b.motor.spin[i]=wrapf(wheels[i],-PI,PI)
-	if not b.driving:b.altitude=b.support(b.pos,.282)
+	var steer=data.get("lenkung")
+	var height=data.get("bordstein")
+	if steer is Vector2 and steer.is_finite() and absf(steer.x)<=1. and absf(steer.y)<=b.motor.max_lock+.027:
+		b.steer=steer.x
+		b.motor.lock=steer.y
+		b.motor.hold_lock=absf(steer.y)>.001
+	if height is PackedFloat32Array and height.size()==4:
+		for i in 4:
+			if is_finite(height[i]) and height[i]>=.0 and height[i]<=.0381:b.motor.lift[i]=height[i]
+	var pose=b.PARK.new()
+	pose.capture(b)
+	pose.resume(b)
+	if not b.driving:
+		b.altitude=b.support(b.pos,.282)
+		traffic.active.park=pose
 	k.set_time(float(day))
 	clear_scan()
 	instant_feedback=""
 	offer_hint=false
 	b.speed=0.
-	b.steer=0.
 	b.car_look=0.
 	b.car_pitch=0.
 	b.update_visuals()

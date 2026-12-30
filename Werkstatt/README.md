@@ -12,13 +12,17 @@ Zum Bearbeiten des Spiels reichen die mitgelieferten Ressourcen und Godot 4.7.2.
 
 | Änderung | Zuständige Datei |
 | --- | --- |
-| Beschriftung, Nummernschilder, Tacho | `cpp/Flotte.hpp` |
+| Beschriftung, Nummernschilder, Tacho | `cpp/Flotte.hpp`, `cpp/Skalen.hpp` |
 | UV-Projektion, Räder, Anbauteile und Modellstufen | `Werkstatt/Fahrzeuge.py` |
 | Scheinwerfereinsätze, Rückleuchten, Kühlergitter und Reifenprägung | `cpp/Optik.hpp` |
 | Vereinfachte Fahrzeugmodelle für weite Entfernungen | `cpp/Fernwagen.hpp` |
-| Cockpit, Lenkrad und Bedienelemente | `cpp/Lichter.hpp` |
+| Cockpit, Lenkrad und Bedienelemente | `cpp/Lichter.hpp`, `cpp/Innenraum.hpp`, `code/Lenksaeule.gd` |
 | Radstand, Masse, Lenkung und Bremsen | `code/Fahrwerk.gd` |
 | Lack, Dellen, Glas und Nässe | `code/Fahrzeug.gdshader`, `code/Scheiben.gdshader` |
+| Türen, Scheibenkontakt und Blick | `code/Verkehr.gd`, `code/Scheibenkontakt.gd`, `code/Blick.gd` |
+| Lichtkegel und Regen auf Markierungen | `code/Fahrlicht.gdshader`, `code/Wasserfilm.gdshaderinc` |
+| Funkgerät und Kontrollpunkte | `cpp/Handfunk.hpp`, `code/Handfunk.gd`, `code/Schicht.gd` |
+| Wachraum, Bildschirme und Tastatur | `cpp/Wachplatz.hpp`, `cpp/Tasten.hpp`, `code/Wachpult.gd` |
 | Bäume, Fahrräder und Stadtmobiliar | `Werkstatt/Kiez.py`, `code/Kiez.gd` |
 | Baumroste, Laub und Gras | `cpp/Stadtgruen.hpp`, `code/Gras.gdshader` |
 | Teich, Brunnen und Wasserstrahlen | `cpp/Garten.hpp`, `code/Becken.gdshader`, `code/Strahl.gdshader` |
@@ -36,6 +40,10 @@ Die getestete Werkzeugkette besteht aus Blender 4.5.18 LTS, gltfpack 1.3, Node.j
 - In `.build\Werkstatt\Ausgabe\art` liegen die drei Spielressourcen `fuhrpark.nord`, `kiez.nord` und `reifen_normal.png`. Mit dem zusätzlichen Schalter `-Uebernehmen` ersetzt das Skript diese drei Dateien im Projekt.
 - Unter `.build\Werkstatt\Modelle` entstehen die Blender-Datei und zwei GLB-Fassungen. Die zusammengefasste Fassung für das Unreal-Studio heißt `Revier21_Studio.glb`.
 - Nach Änderungen an den C++-Texturgeneratoren zuerst mit `Bauen.cmd --eigenstaendig` die Texturen neu erzeugen. Danach die Modelle neu aufbauen. Für einen Spieltest reicht dann F5. Für die EXE erneut bauen.
+
+### Bewegliche Bauteile
+
+Die Fahrzeugdaten enthalten neben der Karosserie die Drehpunkte der Räder und die Kurven der Wischer. Die Seitenfenster und Teile der Lenksäule tragen Materialkennungen für die Bewegung. Der Blender-Export berechnet auch den Abstand zum nächsten Karosseriespalt. Ändere das Format nur zusammen mit `code/Fuhrpark.gd`, `code/Fahrzeug.gdshader` und `code/Scheiben.gdshader`. Mit `Wischfeld.gd` prüfst du den Verlauf des Wischblatts. `Spaltmass.gd` bewegt die Kamera in Bruchteilen eines Pixels über die Türfugen.
 
 ## Spiegelungen nach einem Stadtumbau erneuern
 
@@ -71,18 +79,33 @@ Der Bericht `Fahrzeug.json` und die Protokolle stehen neben der kopierten `.upro
 ```powershell
 $env:GODOT4 = 'C:\Godot\Godot_v4.7.2-stable_win64.exe'
 .\Werkstatt\Testen.ps1
-.\Werkstatt\Testen.ps1 -MitDienst -Fuhrpark -Bildschirm -Messung -Verkehr 600
+.\Werkstatt\Testen.ps1 -MitDienst -Fuhrpark -Bildschirm -Messung -Fahrtprofil -Verkehr 600 -Hindernisse -Regen
 ```
 
-Der erste Aufruf testet unter anderem den Fahrzeugwechsel, Insassen, Bremswege, Kollisionen, Lenkung, Einparkhilfe, Eingaben, Speicherstände und Grafikautomatik. `Torwache.gd` prüft die Freigabe und das Schließen beider Tore sowie das Parken am Dienstende. `Kontur.gd` prüft aus allen Winkeln, ob ein runder Poller die vorderen und hinteren Stoßfängerecken berührt. Anschließend berechnet der Test 12.000 Fahrzeugpaare mit vorgegebenem Abstand und wechselnder Orientierung. Der zweite Aufruf ergänzt drei vollständige Schichten, echte Menübilder, eine Bildratenmessung und zehn simulierte Minuten Verkehr. Mit `-Fuhrpark` prüft er zusätzlich den Ein- und Ausstieg an jedem geparkten und fahrenden Auto im freien Spiel. Die beiden Grafiktests verwenden den Grafikmodus des Spiels. Mit `-Kompatibel` wählst du ausdrücklich ANGLE über Direct3D 11. Die Tests schicken simulierte Eingaben an Godot. Ein angeschlossenes Gamepad ist nicht erforderlich.
+Der erste Aufruf testet unter anderem den Fahrzeugwechsel, Insassen, Bremswege, Kollisionen, Lenkung, Einparkhilfe, Eingaben, Speicherstände und Grafikautomatik. `Torwache.gd` prüft die Freigabe und das Schließen beider Tore sowie das Parken am Dienstende. `Kontur.gd` prüft aus allen Winkeln, ob ein runder Poller die vorderen und hinteren Stoßfängerecken berührt. Anschließend berechnet der Test 12.000 Fahrzeugpaare mit vorgegebenem Abstand und wechselnder Orientierung. Der zweite Aufruf ergänzt drei vollständige Schichten, echte Menübilder, eine Bildratenmessung und zehn simulierte Minuten Verkehr. Mit `-Fuhrpark` prüft er zusätzlich den Ein- und Ausstieg an jedem geparkten und fahrenden Auto im freien Spiel. Die Bildtests verwenden den Grafikmodus des Spiels. Mit `-Kompatibel` wählst du ausdrücklich ANGLE über Direct3D 11. Die Tests schicken simulierte Eingaben an Godot. Ein angeschlossenes Gamepad ist nicht erforderlich.
 
 Zwei Tests vergleichen das Verhalten auf trockener und nasser Straße. `Bremsen.gd` misst den Bremsweg ab 50 km/h und die Drehung mit angezogener Handbremse. `Ausrollen.gd` prüft bei sechs Geschwindigkeiten, ob die Fahrzeuge ohne Antrieb beim Lenken Bewegungsenergie hinzugewinnen. Die Zahlen beschreiben das Spielmodell.
 
 Vier weitere Tests prüfen den Straßenverkehr. `Mitfahrt.gd` vergleicht die Handpositionen mit den Lenkrädern der fünf Privatfahrzeuge und prüft beide Sitzplätze getrennt. `Fremdstoss.gd` lässt einen Wagen in das stehende oder geparkte Fahrzeug rutschen. Der Test vergleicht trockenen und nassen Belag, Bremsung, Überlappungen, Energie und unterschiedliche Zeitschritte. `Bildlauf.gd` prüft die Zwischenbilder von Kamera, Lenkrad, Rädern, Wischern und Fahrwerk. `Radlauf.gd` dreht die gebauten Reifen in Ein-Grad-Schritten um die Nabe und misst, ob sie gleichmäßig aufliegen. Der Test prüft auch den Wechsel der vier Detailstufen und die Wiederverwendung der Räder an den Stellplätzen.
 
-Die 85 Prüfungen in `Menues.gd` starten das Spiel mit Ladebildschirm. Sie testen unter anderem die Menüführung und den Wechsel zwischen Cockpit und Außenkamera. Beim Wechsel zwischen Kanal, Teich und beiden Springbrunnen prüft das Skript die Höhe der Wasserfläche und die Spiegelkamera. Weitere Prüfungen betreffen nasse Straßen, ein- und ausblendende Tonspuren und den Abbau der Szene mit wartenden Hintergrundaufträgen.
+Die Prüfungen in `Menues.gd` starten das Spiel mit Ladebildschirm. Sie testen unter anderem die Menüführung und den Wechsel zwischen Cockpit und Außenkamera. Beim Wechsel zwischen Kanal, Teich und beiden Springbrunnen prüft das Skript die Höhe der Wasserfläche und die Spiegelkamera. Weitere Prüfungen betreffen nasse Straßen, ein- und ausblendende Tonspuren und den Abbau der Szene mit wartenden Hintergrundaufträgen.
 
-Auf Vulkan rechnet Godot das Licht in linearen Farbwerten. `code/Farbraum.gdshaderinc` passt die von Hand gewählten Farben und Vertexfarben daran an. Der Kompatibilitätsmodus übernimmt die sRGB-Werte direkt. Die sechs nassen Bodenmaterialien erhalten das Bild der Regenkamera. Bäume sind darin selbst sichtbar und dürfen das Bild nicht als Eingabe verwenden.
+Weitere Prüfungen lassen sich anhand der Dateien im Ordner [Tests](Tests) nachvollziehen.
+
+| Bereich | Geprüftes Verhalten |
+| --- | --- |
+| `Radkontakt`, `Abgleiten`, `Abstellen` | Tatsächliche Radwege nach einem Stoß, Wandkontakt, Einschlag und Federweg nach dem Aussteigen |
+| `Spurtreue`, `Ampelwechsel`, `Ausweichen` | Rollbögen, Gelbentscheidung, Gegenverkehr und Rückkehr auf die Fahrspur |
+| `Markierungen`, `Vorrang` | Übereinstimmung der 57 Übergänge mit den erzeugten Dreiecken, freier Gehweg und Überqueren zu Fuß |
+| `Pedale`, `Rangieren`, `Beleuchtung` | Überlappende Gas- und Bremsbefehle, beide Parkhilfen und Leuchtweite |
+| `Blickkontakt`, `Fahrzeugwahl`, `Anhalteweg`, `Haltezeichen` | Sichtlinie, Anhalten, Blickkontakt, Seitenscheibe, Übernahme und Weiterfahrt |
+| `Schichtstart`, `Anlieferung`, `Handgeraet` | Wiederverwendung der Gäste, Lieferfahrt mit Tor und Funkgerät |
+| `Spiegel`, `Fenster`, `Pult` | Abgebildete Gegenstände in Außen- und Fassadenspiegeln sowie Kamerabilder der Wache |
+| `Nahlicht`, `Bildflaeche`, `Spaltmass` | Schatten im Nahbereich, Bild und Bedienelemente im gleichen Frame sowie gleichmäßige Karosseriefugen |
+
+`-Hindernisse` versetzt im Verkehrstest drei Autos in die Fahrbahn. `-Regen` wählt dafür nasse Straßen. `-Fahrtprofil` misst den zeitlichen Abstand der Einzelbilder bei Fahrten, im Wachraum und bei Wetterwechseln. Die Auflösung der 3D-Ansicht lässt sich unabhängig von Menüs und Schrift ändern. Das Fahrprofil verwendet für den Vergleich eine feste Auflösung. Der Messlauf mit `-Messung` ist weiterhin separat verfügbar.
+
+Auf Vulkan rechnet Godot das Licht in linearen Farbwerten. `code/Farbraum.gdshaderinc` passt die von Hand gewählten Farben und Vertexfarben daran an. Der Kompatibilitätsmodus übernimmt die sRGB-Werte direkt. Die nassen Bodenmaterialien und die Fahrbahnfarbe erhalten dasselbe Bild der Regenkamera. Bäume sind darin selbst sichtbar und dürfen das Bild nicht als Eingabe verwenden.
 
 In Godot 4.7.2 kann das [Beenden mit wartenden Hintergrundaufträgen](https://github.com/godotengine/godot/issues/126038) hängen bleiben. Beim Abbau der Spielwelt wartet `Spiel.gd` daher auf einen letzten Auftrag mit derselben Priorität.
 

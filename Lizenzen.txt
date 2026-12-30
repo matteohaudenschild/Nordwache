@@ -1,4 +1,4 @@
-Sicherheit Nord Simulator 3.1.0   /   Bildmaterial, Modelle, Ton und Software
+Sicherheit Nord Simulator 3.2.0   /   Bildmaterial, Modelle, Ton und Software
 
 Spielwelt und Referenzen
 
@@ -63,6 +63,9 @@ https://polyhaven.com/a/pavement_05
 
 White Plaster 02   /   Rob Tuytel
 https://polyhaven.com/a/white_plaster_02
+
+Wood Table 001   /   Dimitrios Savva, Rico Cilliers
+https://polyhaven.com/a/wood_table_001
 
 Spielfiguren
 
@@ -2750,4 +2753,3 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
-

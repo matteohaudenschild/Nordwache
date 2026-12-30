@@ -9,14 +9,18 @@ const DISPLAY=preload("res://code/Anzeige.gd")
 const SOUND=preload("res://code/Funk.gd")
 
 var k=KULISSE.new()
+var ambient=preload("res://code/Nahlicht.gd").new()
 var objective=ShaderMaterial.new()
 var finish=ColorRect.new()
+var raster=preload("res://code/Bildflaeche.gd").new()
 var hue=Vector2(-1.,-1.)
 var b=FAHREN.new()
 var s=SCHICHT.new()
 var kit=preload("res://code/Ausruestung.gd").new()
 var ui=DISPLAY.new()
 var sound=SOUND.new()
+var monitors=preload("res://code/Wachpult.gd").new()
+var handset_screen=preload("res://code/Handfunk.gd").new()
 var navigator=preload("res://code/Bordkarte.gd").new()
 var clean_view:=false
 var savegame:Dictionary={}
@@ -92,6 +96,7 @@ func _ready():
 	if boot:await boot.advance(1)
 	add_child(b)
 	b.build(k)
+	ambient.setup(b.camera)
 	add_child(s)
 	s.setup(k,b)
 	add_child(sound)
@@ -100,9 +105,7 @@ func _ready():
 	kit.setup(self)
 	handset=k.put("funkgeraet",Vector3.ZERO,0.,b.camera)
 	led=k.put("funklampe",Vector3.ZERO,0.,handset)
-	handset.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	led.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	handset.visible=false
+	handset_screen.setup(self)
 	var lens=CanvasLayer.new()
 	lens.layer=1
 	add_child(lens)
@@ -111,12 +114,15 @@ func _ready():
 	finish.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	objective.shader=preload("res://code/Objektiv.gdshader")
 	finish.material=objective
+	add_child(raster)
+	raster.build(b.camera,objective)
 	var canvas=CanvasLayer.new()
 	canvas.layer=2
 	add_child(canvas)
 	canvas.add_child(ui)
 	ui.build(self)
 	navigator.setup(self,ui.minimap)
+	monitors.setup(self)
 	ui.chosen.connect(command)
 	s.panel.connect(screen)
 	s.tone.connect(effect)
@@ -127,7 +133,7 @@ func _ready():
 	if boot:await prepare_views(boot)
 	menu()
 	if boot:
-		await get_tree().process_frame
+		await boot.advance(11)
 		curtain.queue_free()
 	get_tree().auto_accept_quit=false
 	live=true
@@ -190,22 +196,32 @@ func prepare_views(boot):
 	k.wetter.regen=false
 	k.set_time(0.)
 	b.camera.fov=86.
-	b.camera.look_at_from_position(Vector3(-28.,2.51,-124.),Vector3(-36.,.58,-154.))
+	b.camera.look_at_from_position(Vector3(-11.,2.51,-132.),Vector3(0.,.58,-157.))
 	k.reflect_water(b.camera,.2)
 	await boot.advance(6)
-	b.camera.look_at_from_position(Vector3(29.,2.23,116.),Vector3(-9.,-.11,137.))
+	b.camera.look_at_from_position(Vector3(-76.,1.68,-154.),Vector3(-63.,.2285,-145.))
 	k.reflect_water(b.camera,.2)
 	await boot.advance(7)
+	b.camera.look_at_from_position(Vector3(29.,2.23,116.),Vector3(-9.,-.11,137.))
+	k.reflect_water(b.camera,.2)
+	await boot.advance(8)
+	# Beim ersten Betreten der Wache sollen keine neuen Shader für die
+	# Bildschirme, das Holz oder das Buch mitten im Spiel entstehen.
+	b.camera.look_at_from_position(Vector3(10.27,1.68,8.85),monitors.CENTER)
+	monitors.refresh(.2)
+	await boot.advance(9)
 	k.wetter.regen=old_rain
 	k.set_time(float(day))
 	k.wetter.timer=0.
 	b.reset()
 	b.torch_on=true
 	b.update_visuals()
-	handset.position=Vector3(.289,-.281,-.378)
+	handset_screen.place(self,0.)
 	handset.visible=true
 	k.reflect_water(b.camera,.2)
-	await boot.advance(8)
+	ui.change("spiel")
+	ui.update(.0)
+	await boot.advance(10)
 
 func load_settings():
 	var cfg:=ConfigFile.new()
@@ -215,6 +231,7 @@ func load_settings():
 		sound.set_volume(float(cfg.get_value("spiel","laut",.64)))
 		quality=clampi(int(cfg.get_value("spiel","grafik",1)),0,2)
 		performance.enabled=bool(cfg.get_value("spiel","automatik",true))
+		performance.selected=clampi(int(cfg.get_value("spiel","bildmass",0)),0,performance.RATIOS.size())
 		fullscreen=bool(cfg.get_value("spiel","vollbild",false))
 		b.fov_offset=clampi(int(cfg.get_value("spiel","blickwinkel",0)),-8,14)
 		b.shake=clampi(int(cfg.get_value("spiel","kamera",2)),0,2)
@@ -235,8 +252,11 @@ func load_settings():
 
 func apply_frame_rate():
 	if test_only:return
-	Engine.max_fps=LIMITS[fps_slot]
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	if Engine.max_fps!=LIMITS[fps_slot]:Engine.max_fps=LIMITS[fps_slot]
+	# Ein erneutes Setzen desselben Modus kann die Vulkan-Bildausgabe
+	# neu anlegen. Ein reiner Wechsel des FPS-Limits braucht das nicht.
+	var requested=DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
+	if DisplayServer.window_get_vsync_mode()!=requested:DisplayServer.window_set_vsync_mode(requested)
 
 func write_settings():
 	if test_only:return
@@ -248,6 +268,7 @@ func write_settings():
 	cfg.set_value("spiel","regen",k.wetter.regen)
 	cfg.set_value("spiel","grafik",quality)
 	cfg.set_value("spiel","automatik",performance.enabled)
+	cfg.set_value("spiel","bildmass",performance.selected)
 	cfg.set_value("spiel","vollbild",fullscreen)
 	cfg.set_value("spiel","blickwinkel",b.fov_offset)
 	cfg.set_value("spiel","kamera",b.shake)
@@ -261,18 +282,18 @@ func write_settings():
 	cfg.save(SETTINGS)
 
 func apply_quality():
-	performance.reset(quality)
+	performance.current=quality
+	performance.set_size(performance.selected,raster.output_size())
 	configure_view(quality)
 
 func configure_view(level:int):
-	finish.visible=level>0
+	raster.set_detail(level,performance.scale())
+	ambient.visible=level==2 and performance.contacts
 	objective.set_shader_parameter("glaetten",true)
 	b.cabin_quality=level
 	k.set_detail(level)
 	b.camera.far=[149.,199.,227.][level]
 	k.sun.shadow_enabled=level>0
-	get_viewport().msaa_3d=Viewport.MSAA_2X if level==2 else Viewport.MSAA_DISABLED
-	get_viewport().scaling_3d_scale=1.
 	k.sun.directional_shadow_max_distance=66. if level==2 else 36.
 	k.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if level==2 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	for key in k.world_nodes:
@@ -386,6 +407,7 @@ func effect(kind:String):
 	sound.play(kind)
 
 func screen(id:String):
+	if id=="buch" and display_mode=="spiel":return_to=display_mode
 	if id!=display_mode:b.pad.release(b)
 	if id=="hilfe":ui.pad_help=b.pad.preferred
 	display_mode=id
@@ -412,15 +434,13 @@ func screen(id:String):
 
 func set_feed(idx:int):
 	s.camera_i=posmod(idx,3)
-	var dest:Vector3=b.xyz(s.EVENTS[s.camera_i],.43)
-	b.camera.look_at_from_position(s.VIEWPOINTS[s.camera_i],dest,Vector3.UP)
-	b.camera.fov=55
+	monitors.align(b.camera,s,s.camera_i)
 	b.torch.visible=false
 
 func menu():
+	handset_screen.reset()
 	kit.reset()
 	s.active=false
-	s.restore_people()
 	s.guest_at=s.HIDE
 	s.small=0.
 	s.big=0.
@@ -428,6 +448,7 @@ func menu():
 	s.big_open=false
 	k.set_time(day)
 	b.reset()
+	s.stand_by()
 	b.lights=day==1 or k.wetter.regen
 	b.update_visuals()
 	s.sync_models()
@@ -446,6 +467,8 @@ func menu_view():
 func start(free:=false):
 	ui.note_until=0
 	gesture=0.
+	audio_flash=0.
+	handset_screen.reset()
 	kit.reset()
 	s.begin(day,free)
 	screen("spiel")
@@ -454,6 +477,9 @@ func start(free:=false):
 	else:ui.notify("Willkommen im Team. Melde dich über Funk bei der Leitstelle.","funk")
 
 func resume_saved():
+	gesture=0.
+	audio_flash=0.
+	handset_screen.reset()
 	kit.reset()
 	if s.resume(savegame.duplicate(true)):
 		screen("spiel")
@@ -548,6 +574,9 @@ func command(id:String):
 		"vol+","vol-":sound.set_volume(sound.volume+(.08 if id.ends_with("+") else -.08))
 		"auto+","auto-":
 			performance.enabled=not performance.enabled
+			apply_quality()
+		"scale+","scale-":
+			performance.selected=posmod(performance.selected+(1 if id.ends_with("+") else -1),performance.RATIOS.size()+1)
 			apply_quality()
 		"quality+","quality-":
 			quality=posmod(quality+(1 if id.ends_with("+") else -1),3)
@@ -666,14 +695,17 @@ func key_press(code:int):
 	match code:
 		KEY_SPACE:b.jump()
 		KEY_E:
-			if b.grounded:s.interact()
+			if b.grounded:
+				s.interact()
+				if s.scanning and kit.tool!=0:kit.choose(0,false)
 		KEY_1:kit.choose(1)
 		KEY_2:kit.choose(2)
 		KEY_0,KEY_3,KEY_Q:kit.choose(0)
 		KEY_R:
 			if kit.tool==1 and not b.driving:kit.refill()
 			else:s.send_radio()
-		KEY_T:s.send_radio()
+		KEY_T:
+			if not s.clear_traffic():s.send_radio()
 		KEY_F:
 			if b.driving:b.lights=not b.lights
 			else:b.torch_on=not b.torch_on
@@ -702,6 +734,17 @@ func _physics_process(dt):
 	b.step(dt)
 	s.tick(dt)
 
+func adjust_graphics(dt:float):
+	if raster.previous!=performance.output:
+		performance.size_changed(raster.previous)
+		if absf(raster.factor-performance.scale())>.0001:raster.set_detail(performance.current,performance.scale())
+	var old=performance.current
+	if performance.sample(dt,quality,LIMITS[fps_slot]):
+		if old!=performance.current:configure_view(performance.current)
+		else:
+			ambient.visible=performance.current==2 and performance.contacts
+			if absf(raster.factor-performance.scale())>.0001:raster.set_detail(performance.current,performance.scale())
+
 func _process(dt):
 	if not live:return
 	dt=minf(dt,.1)
@@ -712,24 +755,17 @@ func _process(dt):
 	time+=dt
 	screen_time+=dt
 	if not s.active:menu_view()
+	if not test_only and display_mode in ["spiel","menu"]:
+		adjust_graphics(dt)
 	if display_mode=="spiel":
-		if not test_only and performance.sample(dt,quality,LIMITS[fps_slot]):
-			configure_view(performance.current)
 		var fraction=Engine.get_physics_interpolation_fraction()
 		b.update_view(dt,fraction)
 		s.traffic.render_frame(fraction)
 		navigator.refresh(dt)
 		audio_flash=maxf(0.,audio_flash-dt)
-		var using_radio:bool=audio_flash>0. or s.scanning
-		gesture=lerpf(gesture,1. if using_radio else 0.,1.-exp(-dt*9.))
 		kit.pose(dt)
-		handset.visible=not b.driving and view_hand and not b.zoom and kit.tool==0
-		if handset.visible:
-			var pace:float=b.walk_phase
-			var amount:float=b.walk_amount
-			handset.position=Vector3(.289+sin(pace)*(.008+.019*b.run_amount)*amount,-.281-.043*b.run_amount-b.upspeed*.004+sin(pace*2.)*.006*amount+sin(time*2.7)*.002,-.378).lerp(Vector3(.19,-.137,-.443),gesture)
-			handset.rotation=Vector3(-.174,-.36+gesture*.21,.122+.026*sin(pace)*amount-.065*gesture)
-			led.visible=using_radio
+		handset_screen.place(self,dt)
+		monitors.refresh(dt)
 	k.reflect_water(b.camera,dt)
 	k.wetter.run(b.camera,dt,b.driving and b.cockpit)
 	sound.update(s,b,dt,display_mode=="spiel",not s.active)
