@@ -93,11 +93,8 @@ void person(int id,C jacket,C trousers,C skin,C hair){
   tube({.105,1.403,.118},{.105,1.512,.117},.007,.006,coal,7);
   box({.117,1.369,.149},{.042,.022,.01},0x4ab6bc,"licht");
   panel({0,1.304,-.153},-X*.278,Y*.119,white,"logo");
- }else if(id<4){
-  for(int s:{-1,1})rod({s*.074,1.494,.153},{0,1.206,.182},.014,.014,petrol);
-  box({0,1.179,.158},{.122,.089,.009},iron);
-  panel({0,1.179,.164},X*.112,Y*.081,white,"pass");
  }
+ // Besuchskarten erscheinen erst nach der Freigabe am Nahmodell.
  // Arme und Beine sind eigene, lokal um den Gelenkpunkt drehbare Modelle.
  model("arm"+nr);
  ball({0,-.029,0},{.083,.088,.09},jacket,11,6);

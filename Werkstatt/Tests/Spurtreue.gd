@@ -1,4 +1,5 @@
 extends SceneTree
+const ROAD=preload("res://code/Fahrgrund.gd")
 # Reifen direkt am animierten Modell messen. Ein falscher Drehsinn in der
 # Hierarchie darf sich nicht hinter korrekten Werten im Fahrwerk verstecken.
 var g
@@ -130,7 +131,7 @@ func approach(c,curve):
 		var half=[]
 		for j in 4:
 			var w=c.wheels[j]
-			lift=maxf(lift,absf(w.global_position.y-hubs[j].y))
+			lift=maxf(lift,absf(w.global_position.y-hubs[j].y-ROAD.contact(b.plane(w.global_position))))
 			half.append(spin(w,j))
 		t.render_frame(1.)
 		if i==0:
@@ -151,7 +152,7 @@ func approach(c,curve):
 			var residual=absf(vector.dot(side.rotated(dr*.5)))/dt
 			roll=maxf(roll,absf(used*(hubs[j].y-.006)+vector.length())/dt)
 			slide=maxf(slide,residual)
-			var contact=absf(w.global_position.y-hubs[j].y)
+			var contact=absf(w.global_position.y-hubs[j].y-ROAD.contact(b.plane(w.global_position)))
 			lift=maxf(lift,contact)
 			interp=maxf(interp,absf(angle_difference(lerp_angle(angles[j],angle,.5),half[j])))
 			jump=maxf(jump,absf(steer[j].angle_to(side)+dr)/dt)

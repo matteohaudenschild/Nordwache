@@ -113,7 +113,7 @@ namespace Nordwache
             base.OnPaint(e);
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             var top=new Rectangle(0,0,Z(W),Z(164));
-            if(titel!=null)g.DrawImage(titel,new Rectangle(Z(229),0,Z(495),Z(164)),0,(int)(titel.Height*.287),titel.Width,(int)(titel.Width*164f/495f),GraphicsUnit.Pixel);
+            if(titel!=null)g.DrawImage(titel,new Rectangle(Z(229),0,Z(495),Z(164)),0,(int)(titel.Height*.361),titel.Width,(int)(titel.Width*164f/495f),GraphicsUnit.Pixel);
             using(var brush=new LinearGradientBrush(top,Grund,Color.Transparent,0f)){
                 brush.InterpolationColors=new ColorBlend(4){Colors=new[]{Grund,Grund,Color.FromArgb(101,Grund),Color.FromArgb(16,Grund)},Positions=new[]{0f,.347f,.735f,1f}};
                 g.FillRectangle(brush,top);

@@ -73,7 +73,7 @@ func sheet(key:String,name:String,car):
 		else:spokes+=1
 		var radius=p[j]-center
 		wheel=maxf(wheel,radius.length())
-		var turned=radius.rotated(axis,-.52*3.93)
+		var turned=radius.rotated(axis,-PI)
 		reach=maxf(reach,turned.distance_to(radius))
 		shift=maxf(shift,absf(turned.dot(axis)-radius.dot(axis)))
 	check(grip>60 and spokes>20 and wheel<.24 and wheel>.16,name+" Kranz, Speichen und Nabe")
@@ -152,7 +152,7 @@ func control(key:String,side:float,rate:int):
 		check(decal.visible and decal.position.distance_to(high)<.00001,tag+" Glasmacke folgt nach oben")
 	car.steering=.25
 	t.detail_for(car,2.,dt)
-	check(absf(car.finish.body.get_shader_parameter("drehwinkel")+.25*3.93)<.00001,tag+" Lenkübersetzung")
+	check(absf(car.finish.body.get_shader_parameter("drehwinkel")+.25*preload("res://code/Lenksaeule.gd").RATIOS[key])<.00001,tag+" Lenkübersetzung")
 	car.yielding=14.
 	for j in 2*rate:t.window_tick(car,dt)
 	g.key_press(KEY_E)

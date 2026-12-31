@@ -65,6 +65,17 @@ func go():
 		var offset=seal.transform
 		var prev=b.car_pos
 		b.commands=Vector2(0.,1.)
+		# Bei besetzten Wagen beginnt der Beschleunigungstest erst,
+		# wenn beide Füße über der Schwelle sind.
+		var frames=0
+		while t.handover.waiting() and frames<132:
+			update(1)
+			frames+=1
+		check(frames<132 and b.car_pos.distance_to(prev)<.031,"Stillstand beim Tausch "+str(i))
+		while b.boarding.waiting(b) and frames<169:
+			update(1)
+			frames+=1
+		check(frames<169 and b.car_pos.distance_to(prev)<.031,"Stillstand bis zum Fahrersitz "+str(i))
 		update(40)
 		b.commands=Vector2.ZERO
 		check(b.car_pos.distance_to(prev)>.17,"Gas "+str(i))
@@ -169,6 +180,14 @@ func go():
 			var eye:Vector3=b.camera.global_position
 			update(35)
 			check(b.transfer==0. and eye.distance_to(b.camera.global_position)>.08,"Kamera beim Einstieg "+str(i))
+			var steps=0
+			if a.emerging:
+				check(start.distance_to(a.flat())<.005,"Stehen vor dem ersten Schritt "+str(i))
+				while a.emerging and steps<70:
+					update(1)
+					steps+=1
+				check(steps<70 and not a.emerging,"Ausstieg beendet "+str(i))
+				update(32)
 			check(start.distance_to(a.flat())>.42 and start.distance_to(a.flat())<1.012,"Erster Schritt "+str(i))
 			update(260)
 			check(not b.road(a.flat(),0.),"Gehweg erreicht "+str(i))

@@ -49,6 +49,11 @@ if system:
     def shapes():
         hulls=system.get_convex_collision_count(mesh) if hasattr(system,'get_convex_collision_count') else 0
         return system.get_simple_collision_count(mesh)+hulls
+    # Mehrere konvexe Körper lassen die Bereiche vor der Windschutzscheibe
+    # und über der Motorhaube frei. Nur in der frisch erzeugten Studie.
+    if hasattr(system,'set_convex_decomposition_collisions'):
+        ok=system.set_convex_decomposition_collisions(mesh,18,32,950000)
+        log("REVIER_KONVEX "+str(ok))
     if shapes()<1:
         system.add_simple_collisions(mesh,u.ScriptingCollisionShapeType.NDOP26)
     collision=shapes()

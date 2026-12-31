@@ -116,6 +116,7 @@ func _ready():
 	finish.material=objective
 	add_child(raster)
 	raster.build(b.camera,objective)
+	b.boarding.optik=objective
 	var canvas=CanvasLayer.new()
 	canvas.layer=2
 	add_child(canvas)
@@ -235,6 +236,7 @@ func load_settings():
 		fullscreen=bool(cfg.get_value("spiel","vollbild",false))
 		b.fov_offset=clampi(int(cfg.get_value("spiel","blickwinkel",0)),-8,14)
 		b.shake=clampi(int(cfg.get_value("spiel","kamera",2)),0,2)
+		b.pad.rumble=clampi(int(cfg.get_value("spiel","vibration",1)),0,2)
 		b.invert=bool(cfg.get_value("spiel","invertiert",false))
 		b.steer_speed=clampi(int(cfg.get_value("spiel","lenkung",100)),65,145)
 		vsync=bool(cfg.get_value("spiel","sync",false))
@@ -273,6 +275,7 @@ func write_settings():
 	cfg.set_value("spiel","blickwinkel",b.fov_offset)
 	cfg.set_value("spiel","kamera",b.shake)
 	cfg.set_value("spiel","invertiert",b.invert)
+	cfg.set_value("spiel","vibration",b.pad.rumble)
 	cfg.set_value("spiel","lenkung",b.steer_speed)
 	cfg.set_value("spiel","sync",vsync)
 	cfg.set_value("spiel","limit",fps_slot)
@@ -293,7 +296,6 @@ func configure_view(level:int):
 	b.cabin_quality=level
 	k.set_detail(level)
 	b.camera.far=[149.,199.,227.][level]
-	k.sun.shadow_enabled=level>0
 	k.sun.directional_shadow_max_distance=66. if level==2 else 36.
 	k.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if level==2 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	for key in k.world_nodes:
@@ -385,6 +387,7 @@ static func schlussmarke() -> void:
 	pass
 
 func _exit_tree():
+	b.pad.feedback.stop()
 	if DisplayServer.get_name()!="headless":RenderingServer.force_sync()
 	var ende:=WorkerThreadPool.add_task(schlussmarke,false,"Spielwelt schließen")
 	WorkerThreadPool.wait_for_task_completion(ende)
@@ -400,6 +403,9 @@ func quit_game():
 	get_tree().quit()
 
 func effect(kind:String):
+	if kind=="griff" or kind=="schloss":
+		sound.door(b,kind=="griff")
+		return
 	if kind=="stopp":
 		sound.impact(b)
 		return
@@ -407,9 +413,10 @@ func effect(kind:String):
 	sound.play(kind)
 
 func screen(id:String):
-	if id=="buch" and display_mode=="spiel":return_to=display_mode
+	if id in ["buch","wagen"] and display_mode=="spiel":return_to=display_mode
 	if id!=display_mode:b.pad.release(b)
 	if id=="hilfe":ui.pad_help=b.pad.preferred
+	if id=="cargo":monitors.arrival()
 	display_mode=id
 	ui.visible=not clean_view or id!="spiel"
 	ui.change(id)
@@ -490,7 +497,10 @@ func resume_saved():
 
 func close_panel():
 	match display_mode:
-		"pause","cctv","visitor","cargo","incident","report":screen("spiel")
+		"pause","cctv","visitor","cargo","incident","report","empfang":screen("spiel")
+		"wagen":
+			if ui.fleet.confirm:command("cancel_repair")
+			else:screen(return_to)
 		"hilfe","karte","buch":screen(return_to)
 		"neu","updates":screen("menu")
 		"optionen":
@@ -505,6 +515,8 @@ func command(id:String):
 	effect("klick")
 	match id:
 		"close":close_panel()
+		"confirm":
+			if display_mode=="empfang" and s.lobby.confirm(s):screen("spiel")
 		"padhelp":ui.pad_help=not ui.pad_help
 		"tag0","tag1":
 			day=int(id.right(1))
@@ -539,9 +551,29 @@ func command(id:String):
 			b.free_mode=true
 			s.phase="frei"
 			screen("spiel")
-		"help","book","map":
-			if not display_mode in ["karte","buch","hilfe"]:return_to=display_mode
-			screen({"help":"hilfe","book":"buch","map":"karte"}[id])
+		"help","book","map","vehicle","show_report":
+			if id=="vehicle" and not s.active:return
+			if not display_mode in ["karte","buch","hilfe","wagen"]:return_to=display_mode
+			screen({"help":"hilfe","book":"buch","show_report":"buch","map":"karte","vehicle":"wagen"}[id])
+		"back_vehicle":
+			if display_mode=="wagen":close_panel()
+		"check_vehicle","repair","cancel_repair","do_repair":
+			if display_mode!="wagen":return
+			var file=s.inspection
+			var view=ui.fleet
+			if id=="check_vehicle" and not view.confirm:
+				if file.write(s):effect("ok")
+			elif id=="repair" and file.block(b)=="" and file.needs(s.traffic.active):
+				view.confirm=true
+			elif id=="cancel_repair":view.confirm=false
+			elif id=="do_repair" and view.confirm:
+				view.confirm=false
+				if file.repair(s):
+					view.picture(ui)
+					effect("ok")
+			ui.buttons.clear()
+			ui.focus=-1
+			ui.hovered=""
 		"plan":ui.all_city=not ui.all_city
 		"clearNav":s.navigate(s.HIDE)
 		"snav","parkNav","uferNav","galNav","suedNav","carNav","westNav":
@@ -561,6 +593,7 @@ func command(id:String):
 		"advanced":advanced_settings=not advanced_settings
 		"view+","view-":b.fov_offset=clampi(b.fov_offset+(2 if id.ends_with("+") else -2),-8,14)
 		"motion+","motion-":b.shake=posmod(b.shake+(1 if id.ends_with("+") else -1),3)
+		"rumble+","rumble-":b.pad.rumble=posmod(b.pad.rumble+(1 if id.ends_with("+") else -1),3)
 		"invert+","invert-":b.invert=not b.invert
 		"steering+","steering-":b.steer_speed=clampi(b.steer_speed+(5 if id.ends_with("+") else -5),65,145)
 		"fps+","fps-":show_fps=not show_fps
@@ -617,6 +650,7 @@ func _input(event):
 		return
 	if b.pad.preferred and (event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.screen_relative.length_squared()>4.)):
 		b.pad.preferred=false
+		b.pad.feedback.reset()
 		ui.queue_redraw()
 	if event is InputEventMouseMotion:
 		if display_mode=="spiel":
@@ -664,7 +698,10 @@ func key_press(code:int):
 	if code==KEY_ESCAPE:
 		close_panel()
 		return
-	if display_mode in ["spiel","buch","karte","hilfe","pause"]:
+	if display_mode in ["spiel","buch","karte","hilfe","wagen","pause"]:
+		if code==KEY_F3:
+			command("close" if display_mode=="wagen" else "vehicle")
+			return
 		if code==KEY_M:
 			command("close" if display_mode=="karte" else "map")
 			return
@@ -675,6 +712,9 @@ func key_press(code:int):
 			command("close" if display_mode=="hilfe" else "help")
 			return
 	if display_mode!="spiel":
+		if display_mode=="empfang" and code==KEY_E:
+			command("confirm" if s.lobby.ready(s)>0 and not s.free_mode else "close")
+			return
 		if display_mode=="cctv":
 			if code>=KEY_1 and code<=KEY_3:
 				command("feed"+str(code-KEY_1))
@@ -686,6 +726,7 @@ func key_press(code:int):
 			if ui.focus>=0:ui.accept()
 			elif display_mode=="menu":command("resume" if can_resume else "start")
 			elif display_mode=="pause":command("play")
+			elif display_mode=="empfang":command("confirm" if s.lobby.ready(s)>0 and not s.free_mode else "close")
 		elif code in [KEY_DOWN,KEY_RIGHT,KEY_TAB]:ui.nav(1)
 		elif code in [KEY_UP,KEY_LEFT]:ui.nav(-1)
 		return
@@ -714,8 +755,18 @@ func key_press(code:int):
 			if b.driving or b.pos.distance_to(s.TRUCK_GATE)<4.:s.toggle_big()
 			else:s.hint("Die Fernbedienung für die Zufahrt liegt im Dienstwagen.")
 		KEY_C,KEY_V:
-			if b.driving:
+			if not b.driving and code==KEY_C:
+				if b.boarding.active:
+					b.boarding.clear()
+					b.update_visuals()
+					b.update_view(.0)
+				var c=s.traffic.nearby_car()
+				if not b.entry.toggle(b,c):s.hint("Geh an die vordere Tür eines geparkten Wagens.")
+			elif b.driving:
+				var wait=b.boarding.active and s.traffic.handover.waiting()
+				if not wait:b.boarding.clear()
 				b.cockpit=not b.cockpit
+				if wait:b.boarding.exterior=not b.cockpit
 				b.car_look=0.
 				b.car_pitch=0.
 				b.update_visuals()
@@ -725,14 +776,28 @@ func key_press(code:int):
 			if b.driving and b.cockpit and b.car_key=="dienst":
 				navigator.flip()
 				effect("klick")
+		KEY_K:
+			if b.driving and b.traffic.active:
+				if absf(b.speed)>6.9:s.hint("Zum Einklappen auf unter 25 km/h abbremsen.")
+				else:
+					var mount=b.traffic.active.finish.wing
+					mount.folded=not mount.folded
+					s.hint("Außenspiegel werden eingeklappt." if mount.folded else "Außenspiegel fahren aus.")
+					effect("klick")
 		KEY_H:
 			if b.driving:effect("hupe")
 
 func _physics_process(dt):
 	if not live or display_mode!="spiel":return
+	b.pad.mirror_button(self,dt)
 	kit.tick(dt)
-	b.step(dt)
+	# Beide Fahrzeuge liegen für den Spiegelkontakt im gleichen Zeitschritt.
+	b.step(dt,false)
 	s.tick(dt)
+	b.mirror_touch.step(b,dt)
+	b.update_view(dt)
+	sound.hydraulics(b,dt)
+	if not test_only and display_mode=="spiel":b.pad.feedback.send(b,dt)
 
 func adjust_graphics(dt:float):
 	if raster.previous!=performance.output:

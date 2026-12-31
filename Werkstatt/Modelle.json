@@ -2,23 +2,23 @@
   {
     "modell": "Plane Tree",
     "lizenz": "CC0-1.0",
-    "datei": "plane-tree_2",
-    "pfad": "/models/plane-tree/v1/lod2.glb",
-    "sha256": "76001c5667fb27e2e3da3d9b512ab33a2108dd67bb98231ec69f55f069158da2"
+    "datei": "plane-tree_1",
+    "pfad": "/models/plane-tree/v1/lod1.glb",
+    "sha256": "b2d491951d710e77216bb014b904eee10da1618fba65ef8efd1e5abab1bdd24a"
   },
   {
     "modell": "European Beech",
     "lizenz": "CC0-1.0",
-    "datei": "european-beech_2",
-    "pfad": "/models/european-beech/v1/lod2.glb",
-    "sha256": "f52e44fc1de7bcd31c1eb6a2cdcd509e5fae18d7ab2162f89d1bdbe17eac5f00"
+    "datei": "european-beech_1",
+    "pfad": "/models/european-beech/v1/lod1.glb",
+    "sha256": "20be1b2801f72cebeb3d5b91a5b275e7645de54d160771e881ea9061b8e726c3"
   },
   {
     "modell": "Ginkgo Tree",
     "lizenz": "CC0-1.0",
-    "datei": "ginkgo-tree_2",
-    "pfad": "/models/ginkgo-tree/v1/lod2.glb",
-    "sha256": "fb6e114612190062add7cb7c4fb8fd3ae6826acfc1693a7d5e520e412944a024"
+    "datei": "ginkgo-tree_1",
+    "pfad": "/models/ginkgo-tree/v1/lod1.glb",
+    "sha256": "cda666280a68a9e03f37853608349bd74a1849e7e17100a4f5a9f4dce466c487"
   },
   {
     "modell": "Park Bench",

@@ -4,7 +4,8 @@
 // Vertexfarb-Puffer pro Straßenblock. Kleine Profile sind dort kleiner als ein Pixel.
 namespace Fernsicht{
 C tint(C input,const string& name){
- if(name=="fenster"||name=="glasbuero"||name=="altglas")return C(0x5b7286).mix(input,.2f);
+ if(name=="fenster")return C(0x5b7286).mix(input,.2f);
+ if(name=="glasbuero"||name=="altglas")return C(0x5b7286)*(.812f+.18f*input.b);
  if(name=="stern")return 0x9ca5a8;
  if(name=="laeden")return 0x374349;
  if(name=="scheibe")return 0x54758b;

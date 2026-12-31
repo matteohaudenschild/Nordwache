@@ -27,7 +27,7 @@ void ao(Rect r){
  float strength=house?.444f:(large<.44?.275f:.368f);
  rect(r.x,r.z,w+radius,d+radius,[&](Pixel &p,float x,float z){
   float dx=max(0.f,abs(x)-w),dz=max(0.f,abs(z)-d);
-  float q=sqrt(dx*dx+dz*dz);
+  float q=r.radius>0.f?max(0.f,sqrt(x*x+z*z)-r.radius):sqrt(dx*dx+dz*dz);
   float a=sat(1.f-q/radius),b=sat(1.f-q*1.52f);
   p.ao=min(p.ao,byte(1.f-strength*(.65f*a*a+.35f*b*b)));
  });
@@ -36,6 +36,11 @@ void ao(Rect r){
   float len=min(19.f,r.top);
   rect(r.x+len*.404f,r.z-len*.21f,w+len*.42f+2.25f,d+len*.225f+2.25f,[&](Pixel &p,float x,float z){
    float outside=max(max(abs(x)-w-len*.414f,abs(z)-d-len*.215f),abs(.453f*x+.891f*z)-.453f*w-.891f*d);
+   if(r.radius>0.f){
+    float t=std::clamp((x*.404f-z*.21f)/(.404f*.404f+.21f*.21f),-len,len);
+    float ax=x-t*.404f,az=z+t*.21f;
+    outside=sqrt(ax*ax+az*az)-r.radius;
+   }
    p.shade=max(p.shade,byte(.705f*sat(.5f-outside*.244f)));
   });
  }
@@ -69,13 +74,12 @@ void build(){
  for(auto &r:bounds)ao(r);
  for(auto &[key,group]:copies)for(auto &a:group){
   if(key=="baum"||key=="linde")crown(a.pos,5.276f*a.scl.y);
-  if(key=="laterne")lamp(a.pos+Z.yaw(a.angle)*2.87f);
+  if(key=="laterne")Laternen::add(a.pos+Z.yaw(a.angle)*1.993f+Y*6.355f,.955f);
  }
- auto &g=scene["laternen"]["lichtkegel"];
- for(size_t t=0;t+3<g.verts.size();t+=4){
-  V center=(g.verts[t]+g.verts[t+2])*.5;
-  if(center.y<.2f)lamp(center,6.99f);
- }
+ for(auto &a:Laternen::heads)lamp({a.x,0.f,a.z},a.y>6.2f?8.536f:7.96f);
+ lamp({7,.052,2.28},6.99f);
+ lamp({17.74,.055,12.22},6.99f);
+ Laternen::bake();
  for(float x:Berlin::cols)road(x,25,false);
  for(float z:Berlin::rows)road(0,z,true);
  std::ofstream out("art/licht.nord",std::ios::binary);

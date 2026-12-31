@@ -2,6 +2,7 @@ extends Node3D
 signal swapped(old_vehicle,new_vehicle)
 # Geschlossene Fahrspuren mit tangentialen Kurven. Die Ecken sind Kreisbögen,
 # so dass die Fahrzeuge beim Abbiegen nicht seitwärts über den Bordstein rutschen.
+const ROAD=preload("res://code/Fahrgrund.gd")
 const PARK=preload("res://code/Parkstand.gd")
 const PERSON=preload("res://code/Insasse.gd")
 const FOLGE=preload("res://code/Spurfolge.gd")
@@ -68,12 +69,18 @@ class Wagen:
 	var reverse:=false
 	var yellow:=0
 	var finish
+	var tyres=preload("res://code/Reifendruck.gd").new()
 	var shadow
-	var footprint:=Basis.IDENTITY
 	var front_lights
 	var road_light
 	func dress(k):
+		tyres.setup(key,k.flotte.hubs[key])
 		finish=k.flotte.paint(serial,key)
+		finish.views.append(model)
+		if far_model:
+			finish.views.append(far_model)
+			finish.views.append(far_model.get_meta("fern"))
+		if model.has_meta("spiegelbild"):finish.views.append(model.get_meta("spiegelbild"))
 		model.set_surface_override_material(0,finish.body if stationary or detail else finish.far)
 		if not stationary:
 			front_lights=k.flotte.lamps(model,key)
@@ -84,15 +91,19 @@ class Wagen:
 			far_model.get_meta("fern").set_surface_override_material(0,finish.far)
 		if finish.far and model.has_meta("spiegelbild"):
 			model.get_meta("spiegelbild").set_surface_override_material(0,finish.far)
-		if key!="dienst":
-			shadow=k.put("standschatten",Vector3.ZERO,0.,model)
-			shadow.scale=Vector3(width/.886,1.,extent/2.05)
-			footprint=shadow.basis
-			shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			shadow.visibility_range_end=27.
-	func dent(hit:Vector2,n:Vector2,v:float):
+		shadow=preload("res://code/Bodenschatten.gd").new()
+		shadow.install(k,model,key)
+	func dent(hit:Vector2,n:Vector2,v:float,skid:=.0):
 		var side=Vector2(-axis.y,axis.x)
-		finish.impact(Vector2(hit.dot(side),-hit.dot(axis)),Vector2(n.dot(side),-n.dot(axis)),v)
+		var where=Vector2(hit.dot(side),-hit.dot(axis))
+		var inward=Vector2(n.dot(side),-n.dot(axis))
+		tyres.impact(where,inward,v)
+		finish.impact(where,inward,v,skid)
+	func jolt(delta:Vector2,turn:float):
+		if stationary:return
+		var local=Vector2(axis.dot(delta),axis.cross(delta))
+		if driver:driver.tug(local,turn)
+		if passenger:passenger.tug(local,turn)
 	func bump(n:Vector2,impulse:float):
 		lean=clampf(n.cross(axis)*impulse*.012,-.107,.107)
 		suspension=-minf(.046,impulse*.0052)
@@ -105,9 +116,10 @@ class Wagen:
 		moment=.31*(width*width+extent*extent)
 	func clear_parking(k):
 		if park:
-			if shadow:shadow.transform=Transform3D(footprint,Vector3.ZERO)
+			if shadow:shadow.clear()
 			for i in wheels.size():
 				wheels[i].transform=Transform3D(Basis(Vector3.UP,PI if i<2 else .0),k.flotte.hubs[key][i])
+				wheels[i].set_instance_shader_parameter("achse",ROAD.axis(i))
 		park=null
 	func reset_motion():
 		lag=0.
@@ -156,7 +168,7 @@ class Wagen:
 		yaw=a
 		last_pos=pos
 		last_yaw=yaw
-		model.position=Vector3(p.x,0.,p.y)
+		model.position=Vector3(p.x,ROAD.contact(p),p.y)
 		model.rotation=Vector3(0.,a,0.)
 		if far_model:far_model.transform=model.transform
 
@@ -172,6 +184,7 @@ var close_lots={}
 var spare_wheels=[]
 var check_lots:=Vector2(1.e7,1.e7)
 var last_detail:=-1
+var handover=preload("res://code/Platztausch.gd").new()
 var dismounted=[]
 var footpaths={}
 var contact=preload("res://code/Kontakt.gd").new()
@@ -237,10 +250,10 @@ func setup(world,player,shift):
 	# Der Dienstwagen erhält eine freie Instanz, wenn sein Fahrer umsteigt.
 	var own=k.put("wagen",b.xyz(b.STELLPLATZ),-PI*.5)
 	selection=park_car(own,null,"dienst")
-	selection.shadow=k.put("standschatten",Vector3.ZERO,0.,own)
 	for center in k.flotte.hubs.dienst:
 		var wheel=k.put("rad",center,PI if center.x<0. else 0.,own)
 		wheel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wheel.set_instance_shader_parameter("achse",ROAD.axis(selection.wheels.size()))
 		selection.wheels.append(wheel)
 	k.car_image(own,"dienst")
 	b.driver=PERSON.new()
@@ -296,6 +309,7 @@ func delivery_update(show:bool,z:float):
 		van.driver.reset()
 		van.driver.visible=true
 		van.finish.reset()
+		van.tyres.clear()
 		van.speed=.0
 	if van.stationary or van.interrupted:return
 	var dt:float=maxf(.0001,service.ramp.interval)
@@ -304,23 +318,27 @@ func delivery_update(show:bool,z:float):
 	var signed:float=-old_speed if van.reverse else old_speed
 	van.elapsed=dt
 	van.last_pos=van.pos
+	van.last_yaw=van.yaw
 	van.pos.y=z
 	van.model.position=b.xyz(van.pos)
 	van.speed=absf(dz/dt)
 	van.reverse=dz>.0001 or (service.phase=="back" and dz>-.0001 and z<=service.ramp.BAY)
 	van.front_lights.visible=k.night>.24 or k.wetter.regen
 	van.braking=van.speed<.085 or van.speed<old_speed-.085*dt
+	van.road_light.condition(k,van.front_lights,van.finish.condition)
 	van.road_light.shine(k,van.front_lights.visible,van.braking,van.reverse)
 	van.road_light.limit(self,van,van.pos,van.axis)
 	van.finish.wipe(fposmod(played*.643,1.) if k.wetter.regen else -1.)
 	van.finish.state(true,van.front_lights.visible,van.braking,0,van.reverse)
 	var track=van.track
 	var acceleration=clampf((-dz/dt-signed)/dt,-7.,6.)
+	track.rise(van,dt)
 	track.suspend(Vector2(acceleration*.00446,.0),dt)
 	track.spin_step.fill(dz/track.radius)
 	van.roll=wrapf(van.roll+dz/track.radius,-PI,PI)
 	track.spin.fill(van.roll)
 	track.present(van,1.)
+	if b.traces.spray.rain:b.traces.spray.traffic(b,van,van.pos.distance_squared_to(b.where()))
 	if service.duty>=6:
 		# Der Fahrer verlässt das abgestellte Fahrzeug. Die Ladebucht
 		# liegt vollständig außerhalb der durchgehenden Fahrspuren.
@@ -346,6 +364,7 @@ func delivery_after_hit(van,dt:float):
 	van.reverse=false
 	van.braking=true
 	van.front_lights.visible=k.night>.24 or k.wetter.regen
+	van.road_light.condition(k,van.front_lights,van.finish.condition)
 	van.road_light.shine(k,van.front_lights.visible,true,false)
 	if van.front_lights.visible:van.road_light.limit(self,van,van.pos,van.axis)
 	van.finish.wipe(fposmod(played*.643,1.) if k.wetter.regen else -1.)
@@ -397,6 +416,8 @@ func park_car(model,far,key:String):
 	var item=Wagen.new()
 	item.model=model
 	item.far_model=far
+	# Auch die ruhende Startpose enthält die Höhe des Fahrbahnbelags.
+	model.position.y=ROAD.contact(b.plane(model.position))
 	item.original=model.transform
 	item.key=key
 	item.serial=100+lots.size()
@@ -407,6 +428,7 @@ func park_car(model,far,key:String):
 	return item
 
 func reset():
+	handover.reset()
 	zebra.reset()
 	contact.reset()
 	for item in close_lots.keys():rest_lot(item)
@@ -421,14 +443,21 @@ func reset():
 		delivery.speed=.0
 		delivery.clear_parking(k)
 		for i in 4:
+			delivery.wheels[i].set_instance_shader_parameter("achse",ROAD.axis(i))
 			delivery.wheels[i].transform=Transform3D(Basis(Vector3.UP,PI if i<2 else .0),k.flotte.hubs["4"][i])
 		delivery.model.visible=false
 		delivery.taken=false
 		delivery.yielding=0.
 		delivery.finish.reset()
+		delivery.tyres.clear()
 	enabled=false
 	visible=false
+	if active:active.finish.views.erase(b.body)
 	active=selection
+	b.motor.tyres=active.tyres
+	active.finish.views.append(b.body)
+	active.finish.shade()
+	b.body.mesh=active.finish.shell(b.body.mesh)
 	b.body.set_surface_override_material(0,active.finish.body)
 	k.flotte.windshield(active.finish,b.body)
 	played=0.
@@ -446,6 +475,7 @@ func reset():
 		b.driver.place("dienst")
 	for car in lots:
 		car.finish.reset()
+		car.tyres.clear()
 		car.clear_parking(k)
 		car.reset_motion()
 		car.stationary=true
@@ -455,8 +485,14 @@ func reset():
 		car.collision_hold=0.
 		car.align(b.plane(car.original.origin),car.original.basis.get_euler().y)
 		car.show_car(car!=active)
+	# Beim Neustart kann der zuvor aktive Dienstwagen einen Platten
+	# gehabt haben. Auch die Naben auf die unbelastete Stellung setzen.
+	b.motor.settle_at(b)
 	for car in cars:
 		car.finish.reset()
+		if car.tyres.active:
+			for i in car.wheels.size():car.wheels[i].set_instance_shader_parameter("achse",ROAD.axis(i))
+		car.tyres.clear()
 		car.park=null
 		car.reset_motion()
 		car.taken=false
@@ -518,7 +554,7 @@ func rest_lot(item):
 	spare_wheels.append(close_lots[item])
 	close_lots.erase(item)
 	item.wheels=[]
-	item.model.mesh=k.meshes["parknah"+item.key]
+	item.model.mesh=item.finish.shell(k.meshes["parknah"+item.key])
 	item.model.set_surface_override_material(0,item.finish.body)
 
 func approach_lots(player:Vector2):
@@ -547,12 +583,17 @@ func approach_lots(player:Vector2):
 			wheel.layers=item.model.layers
 			wheel.mesh=mesh
 			wheel.position=hubs[j]
+			wheel.set_instance_shader_parameter("achse",ROAD.axis(j))
 			wheel.rotation=Vector3(0.,PI if j<2 else 0.,0.)
 			wheel.visible=true
 		close_lots[item]=set_wheels
 		item.wheels=set_wheels
-		if item.park:item.park.show(item)
-		item.model.mesh=k.meshes["verkehr"+item.key]
+		if not item.park:
+			item.park=PARK.new()
+			item.park.take(b,item)
+		if item.tyres.active:item.park.sag(item.tyres.sink)
+		item.park.show(item)
+		item.model.mesh=item.finish.shell(k.meshes["verkehr"+item.key])
 		item.model.set_surface_override_material(0,item.finish.body)
 
 func refresh(player:Vector2,force:=false):
@@ -636,7 +677,10 @@ func view_clear(car,delta:Vector2)->bool:
 		for id in b.grid.get(tile,[]):
 			if id>=k.heights.size() or k.heights[id]<=.86:continue
 			var rect:Rect2=b.obstacles[id]
-			if blocked(b.pos-rect.get_center(),delta,rect.size*.5):return false
+			var radius:float=k.circles.get(rect,.0)
+			if radius>.0:
+				if is_finite(contact.circle_range(b.pos-rect.get_center(),delta,radius)):return false
+			elif blocked(b.pos-rect.get_center(),delta,rect.size*.5):return false
 	return true
 
 func can_release(car)->bool:
@@ -696,7 +740,7 @@ func message(car)->String:
 	if not b.free_mode and car!=selection:return desc+" übernehmen  ·  Freies Spiel"
 	return "In den "+desc+" steigen" if car.key!="2" else "In die Limousine steigen"
 
-func dismount(car,person):
+func dismount(car,person,change:=false):
 	if not person:return
 	person.visible=false
 	if person.dead:return
@@ -704,45 +748,56 @@ func dismount(car,person):
 	var p:Vector2=car.pos
 	var end:Vector2=p
 	var best:=INF
-	for side in [1.,-1.]:
-		var dir:Vector2=b.right(car.yaw)*side
-		for off in [.22,-.72,.87]:
-			var entry:Vector2=car.pos+dir*(car.width+.517)+car.axis*off
-			var target:Vector2=entry
-			if not b.space(entry,.297) or (not b.driving and b.pos.distance_squared_to(entry)<.378):continue
-			var occupied:=false
-			for other in dismounted:
-				if other.flat().distance_squared_to(entry)<.392:
-					occupied=true
-					break
-			if occupied:continue
-			for i in range(1,28):
-				var point=entry+dir*(i*.276)
-				if not b.space(point,.296):break
-				target=point
-				if not b.road(point,-.46):break
-			var weight=entry.distance_to(target)+(.32 if (side<0.)==person.passenger else 0.)
-			# Vor dem Aussteigen den Weg zum Gehweg auch gegen die Person
-			# am Schalter prüfen, damit die freie Tür bevorzugt wird.
-			if not b.driving and Geometry2D.get_closest_point_to_segment(b.pos,entry,target).distance_squared_to(b.pos)<.58:weight+=5.
-			for other in dismounted:
-				if footpaths.get(other,other.flat()).distance_squared_to(target)<.504:weight+=4.
-			if b.road(target,-.12):weight+=16.-1.64*entry.distance_to(target)
-			if weight<best:
-				best=weight
-				p=entry
-				end=target
+	var plan=handover.route(self,car,person.passenger) if change else []
+	if not plan.is_empty():
+		p=plan[0]
+		end=plan[1]
+		best=.0
+	else:
+		for side in [1.,-1.]:
+			var dir:Vector2=b.right(car.yaw)*side
+			for off in [.22,-.72,.87]:
+				var entry:Vector2=car.pos+dir*(car.width+.517)+car.axis*off
+				var target:Vector2=entry
+				if not b.space(entry,.297) or (not b.driving and b.pos.distance_squared_to(entry)<.378):continue
+				var occupied:=false
+				for other in dismounted:
+					if other.flat().distance_squared_to(entry)<.392:
+						occupied=true
+						break
+				if occupied:continue
+				for i in range(1,28):
+					var point=entry+dir*(i*.276)
+					if not b.space(point,.296):break
+					target=point
+					if not b.road(point,-.46):break
+				var weight=entry.distance_to(target)+(.32 if (side<0.)==person.passenger else 0.)
+				# Vor dem Aussteigen den Weg zum Gehweg auch gegen die Person
+				# am Schalter prüfen, damit die freie Tür bevorzugt wird.
+				if not b.driving and Geometry2D.get_closest_point_to_segment(b.pos,entry,target).distance_squared_to(b.pos)<.58:weight+=5.
+				for other in dismounted:
+					if footpaths.get(other,other.flat()).distance_squared_to(target)<.504:weight+=4.
+				if b.road(target,-.12):weight+=16.-1.64*entry.distance_to(target)
+				if weight<best:
+					best=weight
+					p=entry
+					end=target
 	if best<INF:
 		var a=preload("res://code/Figur.gd").new()
 		add_child(a)
-		a.build(k,person.signed_id,p,atan2(p.x-car.pos.x,p.y-car.pos.y))
+		a.style=person.suit.style
+		var yaw=atan2(p.x-car.pos.x,p.y-car.pos.y)
+		if not plan.is_empty():yaw=car.yaw+PI*.5*plan[2].side
+		a.build(k,person.signed_id,p,yaw)
 		if end.distance_to(p)>.16:footpaths[a]=end
 		a.lod(b.where())
 		a.vitality=person.vitality
 		service.population.append(a)
 		dismounted.append(a)
+		if not plan.is_empty() and a.outfit:handover.take(a,person,plan)
 
 func step_away(a,player:Vector2,dt:float):
+	if a.emerging:return
 	if footpaths.has(a):
 		var goal:Vector2=footpaths[a]
 		var point:Vector2=a.flat().move_toward(goal,.372)
@@ -753,7 +808,7 @@ func step_away(a,player:Vector2,dt:float):
 					clear=false
 					break
 		if clear:
-			if a.go(goal,1.52,dt):footpaths.erase(a)
+			if a.go(goal,1.635,dt):footpaths.erase(a)
 			return
 	elif player.distance_squared_to(a.flat())<130.:
 		a.face(player,dt)
@@ -770,12 +825,13 @@ func switch_to(next)->bool:
 			next.yielding=14.
 			next.release_time=.0
 		return false
+	handover.reset()
 	if not next.stationary:
 		next.park=PARK.new()
 		next.park.take(b,next)
 		junctions.release(next)
-		dismount(next,next.driver)
-		dismount(next,next.passenger)
+		dismount(next,next.driver,true)
+		dismount(next,next.passenger,true)
 	active.align(b.car_pos,b.car_angle)
 	if active.track:
 		active.track.reset()
@@ -801,6 +857,7 @@ func switch_to(next)->bool:
 	contact.lanes.block(active)
 	contact.lanes.remove(next)
 	swapped.emit(active,next)
+	active.finish.views.erase(b.body)
 	active=next
 	active.halt=null
 	active.yielding=.0
@@ -813,6 +870,9 @@ func switch_to(next)->bool:
 	b.car_pos=active.pos
 	b.car_angle=active.yaw
 	b.select_car(active.key)
+	active.finish.views.append(b.body)
+	active.finish.shade()
+	b.body.mesh=active.finish.shell(b.body.mesh)
 	b.body.set_surface_override_material(0,active.finish.body)
 	k.flotte.windshield(active.finish,b.body)
 	b.driver.place(active.key)
@@ -839,48 +899,52 @@ func detail_for(car,d:float,dt:float):
 		car.full=full
 		car.distant=distant
 		car.detail=close
+		if not close and car.track:car.track.aligned=false
 		if close and car.wheels.is_empty():
 			for center in k.flotte.hubs[car.key]:
 				var wheel=k.put("rad"+car.key,center,PI if center.x<0. else 0.,car.model)
 				wheel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				wheel.set_instance_shader_parameter("achse",ROAD.axis(car.wheels.size()))
 				car.wheels.append(wheel)
 		for m in car.wheels:
 			m.visible=close
 			if close:m.mesh=k.meshes[("rad" if full else "rollen")+car.key]
 		var shape=("verkehr" if full else "kolonne") if close else ("profil" if distant else "parkauto")
-		car.model.mesh=k.meshes[shape+car.key]
+		car.model.mesh=car.finish.shell(k.meshes[shape+car.key])
 		car.model.set_surface_override_material(0,car.finish.body if close else car.finish.far)
 		if close:k.flotte.windshield(car.finish,car.model)
 	if close:
 		var side=car.indication if not car.stationary else 0
 		if car.yielding>.1 or car.collision_hold>.1 or car.interrupted or (not car.stationary and car.injured()):side=2
 		if not car.stationary:car.finish.wheel(car.steering)
-		car.finish.wipe(fposmod(played*(.613+(car.serial%8)*.026)+car.serial*.137,1.) if k.wetter.regen and not car.stationary else -1.)
+		car.finish.wipe(fposmod(played*(.613+(car.serial%8)*.026)+car.serial*.137,3.) if k.wetter.regen and not car.stationary else -1.)
 		car.finish.state(not car.stationary,(k.night>.3 or k.wetter.regen) and not car.stationary,car.braking and not car.stationary,side,false)
 		if not car.stationary and not car.driver:
 			car.driver=PERSON.new()
 			car.model.add_child(car.driver)
-			car.driver.create(k,car.npc_id)
+			car.driver.create(k,car.npc_id,false,false,preload("res://code/Garderobe.gd").choose(car.serial))
 			car.driver.place(car.key)
 		if not car.stationary and car.guest_id>0 and not car.passenger:
 			car.passenger=PERSON.new()
 			car.model.add_child(car.passenger)
-			car.passenger.create(k,car.guest_id,false,true)
+			car.passenger.create(k,car.guest_id,false,true,preload("res://code/Garderobe.gd").choose(car.serial,true))
 			car.passenger.place(car.key)
 		if not car.stationary:
 			var across:float=car.track.load_side if car.track else 0.
+			var velocity=car.drift.dot(car.axis) if car.interrupted else car.speed
 			var respond:bool=car.yielding>.01 and not b.driving
 			if car.driver:
 				car.driver.respond=respond
-				car.driver.tick(dt,d,car.steering,car.speed,across)
+				car.driver.tick(dt,d,car.steering,velocity,across)
 			if car.passenger:
 				car.passenger.respond=respond
-				car.passenger.tick(dt,d,0.,car.speed,across)
+				car.passenger.tick(dt,d,0.,velocity,across)
 	if car.driver:car.driver.visible=close and not car.stationary
 	if car.passenger:car.passenger.visible=close and not car.stationary
 	if car.front_lights:
 		car.front_lights.visible=(k.night>.24 or k.wetter.regen) and not car.stationary
 		if d<3050. and not car.stationary:
+			car.road_light.condition(k,car.front_lights,car.finish.condition)
 			car.road_light.shine(k,car.front_lights.visible,car.braking,false)
 			if car.front_lights.visible:car.road_light.limit(self,car,car.pos,car.axis)
 		else:car.road_light.visible=false
@@ -954,6 +1018,12 @@ func simulate(car,d:float,dt:float):
 		destination=profile.point(car,car.at)
 	car.track.move(car,destination,v0,dt,d<4096.)
 
+func vent(car,dt:float):
+	if not car.tyres.tick(dt):return
+	if car.park:
+		car.park.sag(car.tyres.sink)
+		car.park.show(car)
+
 func run(dt:float):
 	if not b.driving and not contact.loose.is_empty():
 		contact.begin_tick()
@@ -962,18 +1032,19 @@ func run(dt:float):
 	var player:Vector2=b.where()
 	if active and active.window_travel!=Vector2.ZERO:window_tick(active,dt)
 	if b.driver:
-		b.driver.visible=b.driving and not b.cockpit
-		if b.driver.visible:b.driver.tick(dt,33.,b.motor.lock,b.speed,b.motor.lateral_g)
+		b.driver.visible=b.driving and not b.cockpit and not handover.waiting() and (not b.boarding.active or b.boarding.stage>=b.boarding.SEATED)
+		if b.driver.visible:b.driver.tick(dt,33.,b.motor.lock,b.speed,b.motor.lateral_g,b.motor.harness)
 	for a in dismounted:
 		a.visible=a.flat().distance_squared_to(player)<2450.
 		if a.visible and not a.dead:step_away(a,player,dt)
 	if delivery and delivery.model.visible and delivery!=active:
+		if delivery.tyres.leaking:vent(delivery,dt)
 		delivery.yielding=maxf(0.,delivery.yielding-dt)
 		window_tick(delivery,dt)
 		if delivery.interrupted or delivery.stationary:delivery_after_hit(delivery,dt)
 		if delivery.driver.visible:
 			delivery.driver.respond=(delivery.yielding>.01 or delivery.conversation>.0) and not b.driving
-			delivery.driver.tick(dt,player.distance_squared_to(delivery.pos),0.,-delivery.speed if delivery.reverse else delivery.speed)
+			delivery.driver.tick(dt,player.distance_squared_to(delivery.pos),0.,delivery.drift.dot(delivery.axis) if delivery.interrupted else (-delivery.speed if delivery.reverse else delivery.speed))
 	if not service.active:
 		refresh(player)
 		return
@@ -987,6 +1058,7 @@ func run(dt:float):
 	lights.tick(played)
 	lights.watch(b,service,dt)
 	zebra.watch(b)
+	var splashing=b.traces.spray.rain
 	var local=null
 	nearest=1000.
 	for car in cars:
@@ -998,8 +1070,10 @@ func run(dt:float):
 		car.lag+=dt
 		if period>1 and (frame+car.serial)%period!=0 and car.lag<.074:continue
 		car.elapsed=car.lag
+		if car.tyres.leaking:vent(car,car.elapsed)
 		car.lag=0.
 		simulate(car,d,car.elapsed)
+		if splashing and d<529.:b.traces.spray.traffic(b,car,d)
 		if d<nearest and not car.stationary and car.speed>.3:
 			local=car
 			nearest=d
@@ -1009,13 +1083,15 @@ func run(dt:float):
 			car.model.position=b.xyz(car.pos,car.suspension)
 			car.model.rotation=Vector3(0.,car.yaw,car.lean)
 			if car.detail:car.track.present(car,1.)
+			else:car.model.position.y+=ROAD.contact(car.pos)
 		car.suspension=move_toward(car.suspension,0.,car.elapsed*.254)
 		car.lean=lerpf(car.lean,0.,1.-exp(-car.elapsed*6.))
 	for car in nearby:
+		if car!=active and car.tyres.leaking:vent(car,dt)
 		if car!=active and (car.lean!=0. or car.suspension!=0.):
 			car.suspension=move_toward(car.suspension,0.,dt*.254)
 			car.lean=move_toward(car.lean,0.,dt*.354)
-			car.model.position.y=car.suspension
+			car.model.position.y=car.suspension+ROAD.contact(car.pos)
 			car.model.rotation.z=car.lean
 			if car.park:car.park.show(car)
 	refresh(player)
@@ -1030,15 +1106,15 @@ func render_frame(t:float):
 	if not enabled:return
 	if delivery and delivery!=active and delivery.model.visible and not delivery.stationary and not delivery.interrupted:
 		delivery.model.position=b.xyz(delivery.last_pos.lerp(delivery.pos,t))
-		delivery.track.present(delivery,t)
+		delivery.track.present(delivery,t,b.plane(delivery.model.position))
 	# Beim Stoß zwischen dem Beginn und dem Ende des gesamten Physikschritts
 	# interpolieren. Ein einzelner Teilschritt wäre nur halb so lang.
 	for car in contact.loose:
 		if car==active or not car.model.visible:continue
 		car.model.position=b.xyz(car.slide_origin.lerp(car.pos,t),car.suspension)
 		car.model.rotation.y=lerp_angle(car.slide_yaw,car.yaw,t)
-		if car.track and car.detail:car.track.present(car,t)
-		elif car.park:car.park.show(car)
+		if car.track and car.detail:car.track.present(car,t,b.plane(car.model.position))
+		elif car.park:car.park.show(car,b.plane(car.model.position))
 		if car.far_model:car.far_model.transform=car.model.transform
 	for car in cars:
 		if car==active or not car.model.visible or car.stationary or car.interrupted:continue
@@ -1051,4 +1127,5 @@ func render_frame(t:float):
 			var u=clampf(1.+delta/car.elapsed,0.,1.)
 			car.model.position=b.xyz(car.last_pos.lerp(car.pos,u),car.suspension)
 			car.model.rotation.y=lerp_angle(car.last_yaw,car.yaw,u)
-		if car.detail:car.track.present(car,1.+delta/car.elapsed)
+		if car.detail:car.track.present(car,1.+delta/car.elapsed,b.plane(car.model.position))
+		else:car.model.position.y+=ROAD.contact(car.pos)

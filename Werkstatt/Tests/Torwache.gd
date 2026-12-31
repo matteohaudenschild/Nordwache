@@ -87,9 +87,18 @@ func go():
 	tick(3)
 	check(s.phase=="road" and g.ui.note_until<=g.ui.msec,"Anfahren beendet Parkposition")
 	b.speed=0.
+	# An dieser Stelle steht noch der Lieferwagen. Keine der
+	# beiden Türen darf sich durch seine Karosserie bewegen.
 	b.car_pos=s.DRIVE[3]+Vector2(8.7,0)
 	b.pos=b.car_pos
 	s.phase="finish"
+	check(not b.clearance(b.car_pos,b.car_angle) and s.van.visible,"Stellplatz belegt")
+	g.key_press(KEY_E)
+	check(b.driving and s.duty==6 and "blockiert" in g.ui.note,"Beide Türen versperrt")
+	# Gleiche Entfernung in die andere Richtung auf einen freien Platz.
+	b.car_pos=s.DRIVE[3]-Vector2(8.7,0)
+	b.pos=b.car_pos
+	check(b.clearance(b.car_pos,b.car_angle),"Freier Stellplatz")
 	g.key_press(KEY_E)
 	check(not b.driving and s.duty==6,"Entferntes Aussteigen zählt nicht")
 	b.car_pos=s.DRIVE[3]

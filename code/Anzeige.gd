@@ -7,6 +7,8 @@ const BOLD=preload("res://fonts/Barlow-ExtraBold.ttf")
 const TITLE=preload("res://fonts/BarlowCondensed-Bold.ttf")
 const MONO=preload("res://fonts/IBMPlexMono-Medium.ttf")
 const LOGO=preload("res://art/logo.png")
+const PORTRAIT=preload("res://code/Abzeichen.gd").VISITORS
+const ARRIVAL=[preload("res://art/eingang1.png"),preload("res://art/eingang2.png"),preload("res://art/eingang3.png")]
 const WHITE=Color("f4f6f1")
 const LIGHT=Color("cedddf")
 const DIM=Color("99afb8")
@@ -25,6 +27,7 @@ signal chosen(id:String)
 var g
 var b
 var s
+var fleet=preload("res://code/Pruefbild.gd").new()
 var ui:="menu"
 var buttons: Array=[]
 var focus:=-1
@@ -94,6 +97,11 @@ func build(game):
 	edge_gradient.gradient.colors=PackedColorArray([Color("0414234c"),TRANSPARENT,TRANSPARENT,Color("06192927"),Color("031323bd")])
 
 func change(key:String):
+	if key=="wagen":
+		fleet.confirm=false
+		s.inspection.message=""
+		fleet.picture(self)
+	elif ui=="wagen":fleet.release()
 	if key=="karte" and ui!="karte":all_city=s.free_mode or not detail_possible()
 	ui=key
 	minimap.visible=false
@@ -142,7 +150,7 @@ func update(dt:float):
 			own.rotation=-b.car_angle if b.driving else -b.yaw
 			own.scale=Vector2.ONE*ratio
 		else:own.visible=false
-		var token=[s.duty,s.phase,s.guest_index,s.scans.count(true),s.clock_text(),s.day,s.score,s.small_open,s.big_open,s.drive_i,s.prompt(),target,b.driving,b.cockpit,b.indicators.active,b.indicators.blind,minimap.visible,b.torch_on,b.lights,b.handbrake,b.motor.gear,b.car_key,roundi(b.speed*3.6),b.auto_stop>0.,s.outside(),s.in_booth(),s.van_blocked,s.ort() if s.free_mode else "",s.objective() if s.free_mode else "",g.kit.tool,g.kit.bullets,g.kit.loading>0.,b.zoom,Engine.get_frames_per_second() if g.show_fps else 0,g.performance.step if g.show_fps else 0]
+		var token=[s.duty,s.phase,s.guest_index,s.scans.count(true),s.clock_text(),s.day,s.score,s.small_open,s.big_open,s.drive_i,s.prompt(),target,b.driving,b.cockpit,b.pad.preferred,b.stopped(),b.boarding.waiting(b) if b.driving else false,g.navigator.show_map,b.indicators.active,b.indicators.blind,minimap.visible,b.torch_on,b.lights,b.handbrake,b.motor.gear,b.car_key,b.motor.tyres.alarm,roundi(b.speed*3.6),b.auto_stop>0.,s.outside(),s.in_booth(),s.van_blocked,s.ort() if s.free_mode else "",s.objective() if s.free_mode else "",g.kit.tool,g.kit.bullets,g.kit.loading>0.,b.zoom,Engine.get_frames_per_second() if g.show_fps else 0,g.performance.step if g.show_fps else 0]
 		if token!=previous or s.scanning or g.kit.loading>0.:
 			previous=token
 			queue_redraw()
@@ -395,9 +403,11 @@ func _draw():
 		cctv()
 		return
 	draw_rect(area,Color("02111cbf"))
-	if ui in ["karte","buch","hilfe"]:tablet()
+	if ui in ["karte","buch","hilfe","wagen"]:tablet()
 	elif ui in ["pause","optionen","neu"]:pause_panel()
-	elif ui=="visitor" or ui=="cargo":inspection()
+	elif ui=="visitor":inspection()
+	elif ui=="cargo":loading_bay()
+	elif ui=="empfang":reception()
 	elif ui=="incident":incident()
 	elif ui=="report":report()
 	elif ui=="end":result()
@@ -509,13 +519,14 @@ func pause_panel():
 				["Kamerabewegung","motion",["Aus","Reduziert","Normal"][b.shake]],
 				["Blick vertikal umkehren","invert","An" if b.invert else "Aus"],
 				["Lenkgeschwindigkeit","steering","%d %%"%b.steer_speed],
+				["Controller-Vibration","rumble",["Aus","Dezent","Normal"][b.pad.rumble]],
 				["Bilder pro Sekunde","limit",str(cap) if cap>0 else "Unbegrenzt"],
 				["VSync","vsync","An" if g.vsync else "Aus"],
 				["Bildrate anzeigen","fps","An" if g.show_fps else "Aus"],
 				["Grafikautomatik","auto","An" if g.performance.enabled else "Aus"]
 			]
 		for i in data.size():
-			var y:=201.+i*51.
+			var y:=201.+i*(46. if g.advanced_settings else 51.)
 			txt(data[i][0],414,y+8,22,WHITE)
 			btn(data[i][1]+"-","",768,y,42,42,"plain","minus")
 			middle(data[i][2],895,y+8,20,TURQ,SEMI)
@@ -591,7 +602,7 @@ func toast():
 	var text_color:Color={"funk":TURQ,"ok":TURQ,"fehler":CORAL,"info":YELLOW}.get(note_kind,WHITE)
 	var sym={"funk":"radio","ok":"check","fehler":"info","info":"info"}.get(note_kind,"info")
 	var label={"funk":"LEITSTELLE","ok":"WACHBUCH","fehler":"KORREKTUR","info":"HINWEIS"}.get(note_kind,"MELDUNG")
-	var rows:=lines_for(note,351,20,SEMI)
+	var rows:=lines_for(controls(note),351,20,SEMI)
 	var h:=61.+24.*rows.size()
 	var x:=997.
 	var y:=103.
@@ -669,18 +680,21 @@ func hud():
 		var label:String=p[2]
 		var tw=SEMI.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
 		var py:float=599 if not b.driving else (688 if b.cockpit else 572)
-		var control=p.size()>3 and p[3]=="release"
-		var w=tw+87.+(74.+SEMI.get_string_size("Weiterfahren lassen",HORIZONTAL_ALIGNMENT_LEFT,-1,19).x if control else .0)
+		var release=p.size()>3 and p[3]=="release"
+		var manual=p.size()>3 and p[3] in ["door","close"] and not (b.pad.preferred and g.kit.tool==1)
+		var control=release or manual
+		var extra="Weiterfahren lassen" if release else ("Tür schließen" if manual and p[3]=="close" else "Tür öffnen")
+		var w=tw+87.+(74.+SEMI.get_string_size(extra,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x if control else .0)
 		var x=720.-w*.5
 		card(x,py,w,55,Color("081824ef"),8,Color("51717e"))
-		var shortcut="T" if p[1]=="R" and g.kit.tool==1 else p[1]
+		var shortcut="T" if p[1]=="R" and g.kit.tool==1 and not b.driving else p[1]
 		if b.pad.preferred:shortcut={"E":"Y","T":"B","G":">","R":"LS" if b.driving else "B"}.get(p[1],p[1])
 		key(shortcut,x+12,py+10,35,35,true)
 		txt(label,x+60,py+13,22,WHITE,SEMI)
 		if control:
 			card(x+tw+82,py+10,1,35,EDGE)
-			key("B" if b.pad.preferred else "T",x+tw+98,py+10,35,35)
-			txt("Weiterfahren lassen",x+tw+143,py+15,19,LIGHT,SEMI)
+			key(("B" if b.pad.preferred else "T") if release else ("X" if b.pad.preferred else "C"),x+tw+98,py+10,35,35)
+			txt(extra,x+tw+143,py+15,19,LIGHT,SEMI)
 	if minimap.visible:
 		card(35,541,218,203.83,Color("071823ea"),9,Color("35525e"))
 	if b.driving:
@@ -699,11 +713,8 @@ func hud():
 			icon("settings",727,733,10.,TURQ)
 			txt("RS zum Umsehen" if b.pad.preferred else "Maus zum Umsehen",749,720,19)
 	var items=[["M","Karte"],["TAB","Wachbuch"],["F1","Hilfe"]]
-	if b.driving:
-		items=[["M","Karte"],["C","Kamera"],["E","Aussteigen"]]
-		if b.cockpit and b.car_key=="dienst":items.append(["N","Funk" if g.navigator.show_map else "Navi"])
-	if b.pad.preferred:
-		items=[["View","Karte"],["X","Kamera"],["Y","Aussteigen"]] if b.driving else [["View","Karte"],["Y","Benutzen"],["A","Springen"]]
+	if b.driving:items=car_keys()
+	elif b.pad.preferred:items=[["View","Karte"],["Y","Benutzen"],["A","Springen"]]
 	var xx=35.
 	for a in items:
 		var kw=57. if a[0].length()>2 else 34.
@@ -746,12 +757,17 @@ func driver_hud():
 			line(center-axis*9.,center+axis*8.,col,3.)
 			line(center+axis*8.,center+Vector2.UP*8.,col,3.)
 			line(center+axis*8.,center+Vector2.DOWN*8.,col,3.)
+	if b.motor.tyres.alarm:
+		var warn_y=728 if b.cockpit else 638
+		var warn_x=974 if b.cockpit else 907
+		card(warn_x,warn_y,204,39,Color("3c2829"),6,Color("98594d"))
+		middle("Reifendruck · "+("Menü" if b.pad.preferred else "F3"),warn_x+102,warn_y+7,19,YELLOW,SEMI)
 	if b.auto_stop>0:
 		card(534,502,372,45,SOFT,6)
 		middle(b.stop_cause,720,511,21,YELLOW)
-	if s.drive_i==1 and s.duty==6 and b.car_pos.distance_to(s.DRIVE[1])<6.2 and absf(b.speed)>.44:
+	if s.drive_i==1 and s.duty==6 and b.car_pos.distance_to(s.DRIVE[1])<6.2 and (not b.stopped() or absf(b.speed)>.44):
 		card(535,653,370,52,SOFT,8)
-		middle("Mit der Leertaste anhalten",720,665,21,YELLOW)
+		middle("Mit A anhalten" if b.pad.preferred else "Mit der Leertaste anhalten",720,665,21,YELLOW)
 
 func field(title:String,value:String,x:float,y:float,w:float,emph:=false):
 	txt(title,x,y,15,DIM,MONO)
@@ -764,13 +780,20 @@ func status_dot(x:float,y:float,color:Color):
 func tablet():
 	card(168,55,1104,700,INK,14,Color("3c5664"))
 	emblem(205,80,130)
-	var heads=["Lageplan","Wachbuch","Steuerung"]
-	var names=["karte","buch","hilfe"]
-	var syms=["map","book","help"]
-	for i in 3:
-		btn(["map","book","help"][i],heads[i],424+i*208,82,195,49,"select" if names[i]==ui else "ghost",syms[i],20)
+	var heads=["Lageplan","Wachbuch","Fahrzeug","Steuerung"]
+	var names=["karte","buch","wagen","hilfe"]
+	var syms=["map","book","car","help"]
+	var slot=0
+	for i in heads.size():
+		if i==2 and not s.active:continue
+		var x=369+slot*197 if s.active else 424+slot*208
+		btn(["map","book","vehicle","help"][i],heads[i],x,82,183 if s.active else 195,49,"select" if names[i]==ui else "ghost",syms[i],20)
+		slot+=1
 	btn("close","",1186,84,47,47,"plain","close")
 	rule(204,155,1030)
+	if ui=="wagen":
+		fleet.draw(self)
+		return
 	if ui=="karte":
 		if all_city:city_draw()
 		else:map_draw(211,185,572,true)
@@ -818,10 +841,10 @@ func tablet():
 		if n>7+book_scroll:btn("older","Älter",1063,664,151,53,"plain","arrow",19)
 	else:
 		var col1=[["W A S D","Gehen"],["MAUS","Umsehen"],["UMSCHALT","Sprinten"],["STRG halten","Ducken"],["LEER","Springen"],["E","Interagieren / Auto anhalten, einsteigen"],["E halten","Kontrollpunkt lesen"],["T","Funken / Weiterfahrt erlauben"],["F","Taschenlampe"],["1 / 2 / 3","Pistole / Schlagstock / Funkgerät"],["Linksklick","Schießen oder zuschlagen"],["Rechtsklick","Zielen / genauer hinsehen"]]
-		var col2=[["W / S","Gas / bremsen / rückwärts"],["A / D","Lenken"],["LEER","Handbremse"],["C","Kamera wechseln"],["F","Scheinwerfer"],["G","Zufahrt fernbedienen"],["H","Hupen"],["E","Im Stand aussteigen"],["Rechtsklick","Blick nach vorn"],["R","Funken oder Pistole nachladen"],["Q halten","Funkdisplay zu Fuß ablesen"],["1 / 2 / 3","Links / rechts / Warnblinker"]]
+		var col2=[["W / S","Gas / bremsen / rückwärts"],["A / D","Lenken"],["LEER","Handbremse"],["C","Kamera im Auto / Tür zu Fuß"],["F","Scheinwerfer"],["G","Zufahrt fernbedienen"],["H / K","Hupe / Spiegel anklappen"],["E","Im Stand aussteigen"],["Rechtsklick","Blick nach vorn"],["R","Funken oder Pistole nachladen"],["Q halten","Funkdisplay zu Fuß ablesen"],["1 / 2 / 3","Links / rechts / Warnblinker"]]
 		if pad_help:
-			col1=[["LS","Gehen · drücken zum Sprinten"],["RS","Umsehen · drücken zum Ducken"],["A","Springen"],["Y","Interagieren / einsteigen"],["Y halten","Kontrollpunkt lesen"],["B","Funken / Weiterfahrt erlauben"],["Oben","Taschenlampe"],["LB / RB","Ausrüstung wechseln"],["LT / RT","Zielen / benutzen"],["X","Pistole nachladen"],["Unten","Wachbuch"],["Links","Halten, um das Funkdisplay zu lesen"]]
-			col2=[["RT / LT","Gas / bremsen / rückwärts"],["LS","Lenken · drücken zum Funken"],["A halten","Handbremse"],["X","Kamera wechseln"],["Oben","Scheinwerfer"],["Rechts","Zufahrt fernbedienen"],["B","Hupen"],["Y","Im Stand aussteigen"],["RS drücken","Blick nach vorn"],["LB / RB","Links oder rechts blinken"],["Unten","Warnblinker"]]
+			col1=[["LS","Gehen · drücken zum Sprinten"],["RS","Umsehen · drücken zum Ducken"],["A","Springen"],["Y","Interagieren / einsteigen"],["Y halten","Kontrollpunkt lesen"],["B","Funken / Weiterfahrt erlauben"],["Oben","Taschenlampe"],["LB / RB","Ausrüstung wechseln"],["LT / RT","Zielen / benutzen"],["X","Pistole nachladen / Tür bedienen"],["Unten","Wachbuch"],["Links","Halten, um das Funkdisplay zu lesen"]]
+			col2=[["RT / LT","Gas / bremsen / rückwärts"],["LS","Lenken · drücken zum Funken"],["A halten","Handbremse"],["X","Kamera wechseln"],["Oben","Scheinwerfer"],["Rechts","Zufahrt fernbedienen"],["B","Hupen"],["Y","Im Stand aussteigen"],["RS drücken","Blick nach vorn"],["LB / RB","Links oder rechts blinken"],["Unten","Warnblinker"],["Links halten","Außenspiegel anklappen"]]
 
 		for j in 2:
 			var xx=209+j*524
@@ -836,48 +859,123 @@ func tablet():
 		if pad_help:
 			txt("View  Karte     Menü  Pause     A  Auswählen     B  Zurück     Links  Borddisplay     Rechts zu Fuß  Hilfe",211,678,17,TURQ,SEMI)
 		else:
-			txt("M  Karte     N  Borddisplay     TAB  Wachbuch     F2  Anzeigen     F4  Wetter     F11  Vollbild     ESC  Zurück",211,678,17,TURQ,SEMI)
+			txt("M Karte    N Borddisplay    TAB Wachbuch    F2 Anzeigen    F3 Fahrzeug    F4 Wetter    F11 Vollbild    ESC Zurück",211,678,17,TURQ,SEMI)
+
+func reception():
+	var x=198.
+	var top=82.
+	var width=1044.
+	var l=s.lobby
+	var show=s.free_mode
+	var ready:int=0 if show else l.ready(s)
+	card(x,top,width,646,INK,14,Color("3b5560"))
+	heading(x,top,width,"Besuchsliste","EMPFANG    /    "+s.clock_text())
+	for pair in [["TERMIN",258],["BESUCH",423],["ANLASS",663],["AUSWEIS",878],["STATUS",1033]]:
+		txt(pair[0],pair[1],223,16,DIM,MONO)
+	for i in s.visits.size():
+		var v=s.visits[i]
+		var y=257+i*108
+		var issued:bool=l.admitted(s,i)
+		var arrived:bool=l.arrived(s,i)
+		var status:String=l.status(s,i)
+		var alert:bool=status=="Abgewiesen"
+		var fg=CORAL if alert else (TURQ if arrived else (YELLOW if status!="Erwartet" else LIGHT))
+		card(232,y,976,97,SURFACE,7,Color("2d4d58"))
+		txt(v.start,258,y+33,22,WHITE,MONO)
+		if issued:
+			card(329,y+8,69,81,INK,3,EDGE)
+			draw_texture_rect(PORTRAIT[v.typ-1],Rect2(331,y+10,65,77),false)
+		else:
+			card(329,y+8,69,81,INK,3)
+			icon("close" if alert else "clock",363,y+48,12,fg)
+		txt(v.get("booking",v.name),423,y+19,23,WHITE,SEMI,238)
+		txt(v.reg,424,y+52,17,DIM,MONO)
+		txt(v.job,663,y+34,21,LIGHT,SEMI,206)
+		txt(v.pass if issued else "–",879,y+33,21,WHITE if issued else DIM,MONO)
+		draw_circle(Vector2(1020,y+48),3.7,fg,true,-1.,true)
+		txt(status,1033,y+35,19,fg,SEMI,171)
+	rule(232,599,976)
+	var line="Keine neue Anmeldung am Empfang."
+	if show:line="Diese Liste dient im freien Spiel zur Ansicht."
+	elif s.guest_index==0:line="Am Tor freigegebene Gäste melden sich hier an."
+	elif ready==1:line="Ein Gast ist angekommen. Übernimm die Ausweisnummer ins Wachbuch."
+	elif ready>1:line="%d Gäste sind angekommen. Übernimm die Ausweisnummern ins Wachbuch."%ready
+	elif l.confirmed.has(true) and not l.stage.has(l.REGISTER) and not l.stage.has(l.ARRIVE):line="Alle bisherigen Ankünfte stehen im Wachbuch."
+	para(line,235,626,604,20,LIGHT,SEMI)
+	if ready>0:btn("confirm","Ins Wachbuch eintragen",857,632,350,56,"solid","check",21)
+	else:btn("play","Zurück zum Dienst" if not show else "Zurück",857,632,350,56,"plain","back",21)
 
 func inspection():
-	var cargo=ui=="cargo"
 	var data=s.visit()
 	card(194,74,1052,662,INK,14,Color("3b5560"))
-	heading(194,74,1052,"Warenannahme" if cargo else "Besucherkontrolle","TORWACHE     /     "+s.clock_text())
+	heading(194,74,1052,"Besucherkontrolle","TORWACHE     /     "+s.clock_text())
 	for i in 2:
 		var x:=233.+i*497.
 		card(x,222,475,266,SURFACE,9,Color("385464"))
-		var caption=("LIEFERSCHEIN" if i==0 else "BESTELLLISTE") if cargo else ("VORGELEGTER AUSWEIS" if i==0 else "TERMINLISTE")
+		var caption=("VORGELEGTER AUSWEIS" if i==0 else "TERMINLISTE")
 		txt(caption,x+24,244,17,TURQ if i==0 else YELLOW,MONO)
 		rule(x+21,286,431,Color("304b58"))
-		if cargo:
-			var id:String=s.cargo_no
-			if i==0 and s.cargo_error and not s.cargo_verified:id="KT "+str(int(id.right(4))+15)
-			field("KURIER","Kontor Kurierdienst",x+24,303,392)
-			field("AUFTRAG",id,x+24,370,221,true)
-			field("LIEFERZEIT",s.cargo_time,x+273,370,165)
-			txt("2 Pakete   ·   Büromaterial",x+24,444,18,DIM,SEMI)
-		else:
-			field("NAME",data.name,x+24,303,396)
-			field("AUSWEISNUMMER",data.code if i==0 else data.reg,x+24,370,221,true)
-			field("STATUS" if i==0 else "TERMIN",("Gültig" if data.valid else "Abgelaufen") if i==0 else data.start+" Uhr",x+273,370,181)
-			txt("Besuchszweck   ·   "+data.job,x+24,444,18,LIGHT,SEMI)
-	var info:String
-	if cargo:info="Prüfe Auftrag und Lieferzeit. Kläre Abweichungen vor der Freigabe mit der Disposition."
-	else:info="Vergleiche Namen und Nummer. Der Ausweis muss gültig sein."
-	if s.offer_hint and not cargo:
-		var why=("Die Nummern stimmen überein. Der Ausweis ist gültig." if s.valid_visit() else ("Die Nummern stimmen nicht überein." if data.valid else "Der Ausweis ist bereits abgelaufen."))
+		var photo=PORTRAIT[data.get("photo",data.typ)-1] if i==0 else ARRIVAL[data.typ-1]
+		var label="FOTO" if i==0 else "AM TOR"
+		card(x+22,302,112,159,INK,5,EDGE)
+		draw_texture_rect(photo,Rect2(x+24,304,108,126),false)
+		txt(label,x+24,435,15,LIGHT,MONO,108,HORIZONTAL_ALIGNMENT_CENTER)
+		field("NAME",data.name if i==0 else data.get("booking",data.name),x+153,300,297)
+		field("AUSWEISNR.",data.code if i==0 else data.reg,x+153,364,151,true)
+		field("STATUS" if i==0 else "TERMIN",("Gültig" if data.valid else "Abgelaufen") if i==0 else data.start+" Uhr",x+314,364,143)
+		txt(("Beantragt     "+data.pass) if i==0 else ("Anlass     "+data.job),x+153,437,18,LIGHT,SEMI,304)
+	var info="Vergleiche Foto, Name und Nummer. Prüfe, ob der Ausweis gültig ist."
+	if s.offer_hint:
+		var why="Foto, Name und Nummer stimmen. Der Ausweis ist gültig." if s.valid_visit() else s.discrepancy(data)
 		info="Philipp meldet sich. "+why
 	if s.instant_feedback!="":info=s.instant_feedback
 	var color=(TURQ if s.offer_hint else CORAL) if s.instant_feedback!="" or s.offer_hint else LIGHT
 	icon("radio" if s.offer_hint else "info",252,543,13,color)
 	para(info,281,525,897,21,color,SEMI)
-	if cargo:
-		btn("cargohelp","Disposition anrufen",233,618,474,67,"plain","radio")
-		btn("accept","Auftrag bestätigen",729,618,474,67,"solid","check")
+	btn("verify","Rückfrage",233,618,253,67,"plain","radio")
+	btn("reject","Abweisen",501,618,280,67,"alert","close")
+	btn("accept","Zutritt freigeben",797,618,406,67,"solid","check")
+
+func loading_bay():
+	var field_data=s.cargo_data()
+	var shot=g.monitors.loading_views
+	card(146,54,1148,702,INK,14,Color("3b5560"))
+	heading(146,54,1148,"Warenannahme","FAHRZEUGZUFAHRT     /     "+s.clock_text())
+	card(182,195,512,363,SURFACE,9,Color("385464"))
+	icon("camera",214,222,10,TURQ)
+	txt("FAHRZEUG AM TOR",238,211,16,TURQ,MONO)
+	endtxt("AUFNAHME  "+s.clock_text(),674,212,15,DIM,MONO)
+	if shot.size()==2:
+		draw_texture_rect(shot[0].get_texture(),Rect2(190,248,496,203),false)
+		draw_texture_rect(shot[1].get_texture(),Rect2(202,471,304,72),false)
 	else:
-		btn("verify","Rückfrage",233,618,253,67,"plain","radio")
-		btn("reject","Abweisen",501,618,280,67,"alert","close")
-		btn("accept","Zutritt freigeben",797,618,406,67,"solid","check")
+		middle("Fahrzeugkontrolle",437,333,22,LIGHT)
+	field("KENNZEICHEN",field_data.vehicle,529,480,156,true)
+
+	card(716,195,542,363,SURFACE,9,Color("385464"))
+	txt("KONTOR KURIERDIENST",740,210,16,WHITE,MONO)
+	endtxt("2 Pakete  ·  Büromaterial",1238,210,17,DIM)
+	rule(736,247,502)
+	txt("LIEFERSCHEIN",740,269,17,TURQ,MONO)
+	txt("BESTELLLISTE",1003,269,17,YELLOW,MONO)
+	var labels=["AUFTRAG","LIEFERZEIT","KENNZEICHEN"]
+	for i in 3:
+		var y=311.+78*i
+		field(labels[i],field_data.paper[i],740,y,212)
+		field(labels[i],field_data.order[i],1003,y,223)
+		if i<2:rule(736,y+62.,502,Color("304b58"))
+	var info="Vergleiche Kennzeichen, Auftrag und Zeit. Kläre Abweichungen vor der Freigabe mit der Disposition."
+	var tone=LIGHT
+	if s.instant_feedback!="":
+		info=s.instant_feedback
+		tone=TURQ if s.offer_hint else CORAL
+	elif s.cargo_error and s.cargo_verified:
+		info="Die Disposition hat die Änderung bestätigt. Du kannst den Auftrag freigeben."
+		tone=TURQ
+	icon("radio" if s.offer_hint else "info",200,599,13,tone)
+	para(info,229,582,1018,21,tone,SEMI)
+	btn("cargohelp","Disposition anrufen",182,656,512,65,"plain","radio")
+	btn("accept","Auftrag bestätigen",716,656,542,65,"solid","check")
 
 func cctv():
 	draw_texture_rect(edge_gradient,area,false)
@@ -948,10 +1046,39 @@ func result():
 	btn("after","Freies Spiel",577,612,251,64,"plain","walk")
 	btn("again","Neue Schicht",845,612,266,64,"solid","arrow")
 
+func car_keys()->Array:
+	var pad=b.pad.preferred
+	var out=[["View" if pad else "M","Karte"],["X" if pad else "C","Kamera"]]
+	if b.stopped():
+		out.append(["Y" if pad else "E","Abbrechen" if b.boarding.waiting(b) else "Aussteigen"])
+	elif absf(b.speed)>.52:
+		out.append([b.brake_key(),"Bremsen"])
+	else:
+		out.append(["Oben" if pad else "F","Licht"])
+	if b.cockpit and b.car_key=="dienst":
+		out.append(["Links" if pad else "N","Funk" if g.navigator.show_map else "Navi"])
+	return out
+
+# Hinweise und Aufträge bleiben beim Gerätewechsel lesbar. Nur einzelne
+# Tastennamen übersetzen, damit zum Beispiel Ausweis G-14 unverändert bleibt.
+func controls(line:String)->String:
+	var pad=b.pad.preferred
+	var radio="LS" if b.driving else "B"
+	if not pad and (b.driving or g.kit.tool!=1):return line
+	var keys={"R":"T"}
+	if pad:
+		if line.begins_with("1 Pistole"):return "LB / RB    Ausrüstung wechseln"
+		keys={"E":"Y","T":radio,"W":"RT","S":"LT","G":"Steuerkreuz rechts","C":"X","M":"View","R":radio}
+		line=line.replace("Mit F2 die Anzeigen ausblenden.","Mit RS den Blick zentrieren.")
+	var words=line.split(" ")
+	for i in words.size():
+		var word=words[i]
+		var code=word.rstrip(".,!?")
+		if code in keys:words[i]=keys[code]+word.substr(code.length())
+	return " ".join(words)
+
 func instruction()->String:
-	var guide:String=s.objective()
-	if g.kit.tool==1 and not b.driving:guide=guide.replace("mit R","mit T")
-	return guide
+	return controls(s.objective())
 
 func tool_hud():
 	var kit=g.kit
@@ -959,17 +1086,18 @@ func tool_hud():
 	var reloading=kit.loading>0.
 	var c=YELLOW if reloading or kit.bullets==0 else TURQ
 	card(1138,677,265,95,SOFT,8,Color("3c5664"))
-	key("1" if pistol else "2",1157,694,31,29,true)
-	txt("Pistole" if pistol else "Schlagstock",1200,693,22,WHITE,SEMI)
+	if b.pad.preferred:key("LB/RB",1157,694,59,29,true)
+	else:key("1" if pistol else "2",1157,694,31,29,true)
+	txt("Pistole" if pistol else "Schlagstock",1226 if b.pad.preferred else 1200,693,20 if b.pad.preferred else 22,WHITE,SEMI)
 	if pistol:
 		endtxt("%02d / %02d"%[kit.bullets,kit.MAGAZIN],1384,696,18,c,MONO)
 		if reloading:
 			txt("Wird nachgeladen …",1157,734,18,LIGHT,SEMI)
 			card(1157,763,226.*(1.-kit.loading/kit.WECHSEL),2,c)
 		else:
-			txt("R    Nachladen",1159,733,18,YELLOW if kit.bullets==0 else LIGHT,SEMI)
+			txt("X    Nachladen" if b.pad.preferred else "R    Nachladen",1159,733,18,YELLOW if kit.bullets==0 else LIGHT,SEMI)
 			for i in 15:card(1298.+i*5.69,738,3.8,14,TURQ if i<kit.bullets else EDGE,1)
-	else:txt("Linksklick    Zuschlagen",1159,733,18,LIGHT,SEMI)
+	else:txt("RT    Zuschlagen" if b.pad.preferred else "Linksklick    Zuschlagen",1159,733,18,LIGHT,SEMI)
 
 func detail_possible() -> bool:
 	var r=Rect2(-44.4,-46.7,88.8,82.)
@@ -1031,7 +1159,7 @@ func nav_panel():
 		txt(s.pin_name,x+39,290,24,WHITE,SEMI)
 		endtxt(str(roundi(s.pin.distance_to(b.where())))+" m",1219,293,20,YELLOW,MONO)
 	else:txt("Kein Ziel gewählt",x,289,23,LIGHT,SEMI)
-	para(("Gelb zeigt die Fahrstrecke. Die Entfernung ist als Luftlinie angegeben." if b.driving and s.pin!=s.HIDE else "Klicke auf die Stadtkarte oder wähle unten ein Ziel.") if all_city else "Wechsle zur Stadtkarte, um ein Ziel zu setzen.",x,333,410,19,LIGHT,NORMAL)
+	para(("Gelb zeigt die Fahrstrecke. Die Entfernung ist als Luftlinie angegeben." if b.driving and s.pin!=s.HIDE else ("Wähle unten ein Ziel und bestätige mit A." if b.pad.preferred else "Klicke auf die Stadtkarte oder wähle unten ein Ziel.")) if all_city else "Wechsle zur Stadtkarte, um ein Ziel zu setzen.",x,333,410,19,LIGHT,NORMAL)
 	var choices=[["snav","Botschaft"],["parkNav","Stadtpark"],["uferNav","Kanal"],["galNav","Galerie"],["suedNav","Südufer"],["carNav",s.traffic.LABEL[b.car_key]]]
 	for i in choices.size():
 		if i==5 and b.driving:
@@ -1042,4 +1170,4 @@ func nav_panel():
 	if detail_possible():btn("plan","Objekt vergrößern" if all_city else "Ganze Stadt anzeigen",x,658,410,56,"plain","map",20)
 	else:
 		rule(x,646,411)
-		txt("M    Zurück zum Spiel",x,670,20,TURQ,SEMI)
+		txt("View    Zurück zum Spiel" if b.pad.preferred else "M    Zurück zum Spiel",x,670,20,TURQ,SEMI)

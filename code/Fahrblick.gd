@@ -1,4 +1,5 @@
 extends RefCounted
+const CONTACT=preload("res://code/Kontakt.gd")
 # Kameraführung und Einparkhilfe benutzen dieselben Hindernisse wie die Karosserie.
 var old_tile:=Vector2i(-200,-200)
 var blocks: Array[int]=[]
@@ -31,6 +32,19 @@ func clip_box(a:Vector3,z:Vector3,box:Rect2,height:float,m:float)->float:
 	if hit!=null:return minf(m,maxf(.36,Vector2(hit.x-a.x,hit.z-a.z).length()-.134))
 	return m
 
+func clip_round(a:Vector3,z:Vector3,box:Rect2,height:float,m:float)->float:
+	var end=height+.21
+	var h=z.y-a.y
+	var r=box.size.x*.5+.225
+	if minf(a.y,z.y)>end:return m
+	var from=(end-a.y)/h if a.y>end else .0
+	var to=(end-a.y)/h if z.y>end else 1.
+	var o=Vector2(a.x,a.z)-box.get_center()
+	var v=Vector2(z.x-a.x,z.z-a.z)
+	var at=CONTACT.circle_range(o,v,r,from,to)
+	if not is_finite(at):return m
+	return minf(m,maxf(.36,v.length()*at-.134))
+
 func follow(b,dt:float):
 	var head:Vector2=b.car_pos
 	collect(b,head)
@@ -42,7 +56,10 @@ func follow(b,dt:float):
 	var limit=length
 	for j in blocks:
 		var h:float=b.k.heights[j] if j<b.k.heights.size() else 9.
-		if h>1.:limit=clip_box(a,z,b.obstacles[j],h,limit)
+		if h<=1.:continue
+		var rect:Rect2=b.obstacles[j]
+		if rect in b.k.circles:limit=clip_round(a,z,rect,h,limit)
+		else:limit=clip_box(a,z,rect,h,limit)
 	for rect in b.dynamic_boxes:limit=clip_box(a,z,rect,3.8,limit)
 	for item in b.street_cars:
 		if head.distance_squared_to(item.pos)>86.:continue
@@ -79,18 +96,31 @@ func measure(start:Vector2,travel:Vector2,radius:float,rect:Rect2,best:float)->f
 			if near>far:return best
 	return near
 
+func measure_round(start:Vector2,travel:Vector2,radius:float,center:Vector2,r:float,best:float)->float:
+	var d=center-start
+	var side=maxf(.0,absf(d.cross(travel))-radius)
+	if side>r:return best
+	var length=d.dot(travel)
+	var band=sqrt(maxf(.0,r*r-side*side))
+	if length+band<.0 or length-band>3.58:return best
+	return minf(best,maxf(.0,length-band))
+
 func scan(b,offset:float,ahead:=false)->float:
 	var travel:Vector2=b.forward(b.car_angle) if ahead else -b.forward(b.car_angle)
 	var orig=b.car_pos+offset*b.right(b.car_angle)+travel*b.motor.half_length
 	var radius:float=b.motor.half_width/3.+.013
 	var limit=5.
-	for j in blocks:limit=measure(orig,travel,radius,b.obstacles[j],limit)
+	for j in blocks:
+		var rect:Rect2=b.obstacles[j]
+		if rect in b.k.circles:
+			limit=measure_round(orig,travel,radius,rect.get_center(),rect.size.x*.5,limit)
+		else:limit=measure(orig,travel,radius,rect,limit)
 	for rect in b.dynamic_boxes:limit=measure(orig,travel,radius,rect,limit)
 	for walker in b.walkers:
 		if orig.distance_squared_to(walker)>19.:continue
-		limit=measure(orig,travel,radius,Rect2(walker-Vector2(.234,.234),Vector2(.468,.468)),limit)
+		limit=measure_round(orig,travel,radius,walker,.234,limit)
 	if b.guest_pos.distance_squared_to(orig)<=19.:
-		limit=measure(orig,travel,radius,Rect2(b.guest_pos-Vector2(.29,.29),Vector2(.58,.58)),limit)
+		limit=measure_round(orig,travel,radius,b.guest_pos,.29,limit)
 	for item in b.street_cars:
 		if orig.distance_squared_to(item.pos)>48.:continue
 		var dim=Vector2(item.width,item.extent)

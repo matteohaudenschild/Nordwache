@@ -48,37 +48,7 @@ Glas xenon(float u,float v,bool wide){
  float band=gauss((y+.706f-.031f*x)*48)*.309f;
  return {.881f*s+band,.958f*s+.48f*bl+band,s+bl+band,lit};
 }
-// Drei Lichtleiter mit reflektierender Prismenfläche, umlaufender
-// Dichtung, Blinkerfeld und indirekter Beleuchtung zwischen den LEDs.
-Glas rear(float u,float v){
- float x=u,y=v+.068f*(x-.5f);
- float edge=min(min(x,1-x)*2.33f,min(y,1-y));
- float ribs=unit(x*75);
- float cell=unit(x*43+(floor(y*14)*.5f));
- float prism=1-abs(cell-.5f)-abs(unit(y*14)-.5f);
- float bloom=0.,guides=0.;
- for(int i=0;i<3;i++){
-  float u0=.061f+i*.049f;
-  float d=y-.212f-i*.169f+.053f*x+.067f*sq(x);
-  float curve=max(0.f,u0-x)*3.02f+max(0.f,x-.913f+i*.023f)*4.3f;
-  float q=(d-curve)*10;
-  float cut=fade((x-u0+.031f)*165)*fade((.963f-x)*175);
-  guides+=stripe(q,.46f,.11f)*cut;
-  bloom+=gauss(q*.875f)*cut;
- }
- float line=stripe(y-.724f,.056f,.008f)*stripe(x-.493f,.344f);
- float led=.57f+.43f*gauss((unit(x*22.4f)-.5f)*3.3f);
- float emitter=guides*(.441f+.586f*led)+bloom*.144f+.088f*prism+.044f*line;
- float bezel=fade((edge-.029f)*55);
- float lower=fade((y-.53f)*6);
- float c=(.29f+.126f*ribs+(.165f+.202f*lower)*prism+.184f*guides+.14f*bloom);
- c*=.306f+.694f*bezel;
- float spec=gauss((edge-.071f)*92)*.273f+gauss((y-.17f+.083f*x)*86)*.131f;
- spec+=line*(.076f+.16f*ribs)+.037f*sq(ribs)*bezel;
- return {c+spec,.008f+.091f*c*c+spec*.73f,.016f+.062f*c+spec*.87f,emitter*bezel};
-}
-// Ein zweiter Atlas für Bauteile aus Metall und Glas. Im oberen Teil liegen
-// die Einlasswaben im Maßstab der Stoßfänger, unten die vier Einbauteile.
+// Einlasswaben und Einbauteile der Stoßfänger.
 Glas inlet(float u,float v){
  float x=u*83.12f,y=v*48.f;
  float row=floor(y);
@@ -188,18 +158,26 @@ void sidewall(){
   cells[j*N+i]=pack({grad(1,0),grad(0,1),value(i,j),1.});
  }
  q.b.UnlockBits(&b);
+ studioRelief(L"Werkstatt/FlankeGL.png",N,N,cells);
  Bitmap m(N,N,4*N,PixelFormat32bppARGB,(BYTE*)cells.data());
  if(m.Save(L"art/flanke.png",&png,nullptr)!=Ok)throw runtime_error("Reifenflanke schreiben");
 }
+}
+#include "Ruecklicht.hpp"
+namespace Leuchten {
 void bake(){
  trim();
  sidewall();
- constexpr int W=1024,H=512;
+ constexpr int W=2048,H=2048;
  vector<unsigned> cells(W*H);
- for(int j=0;j<H;++j)for(int i=0;i<W;++i){
-  float v=(j%256+.5f)/256;
-  Glas c=j<256?xenon((i%512+.5f)/512,v,i>=512):rear((i+.5f)/1024,v);
-  cells[j*W+i]=pack(c);
+ for(int j=0;j<512;j++)for(int i=0;i<W;i++){
+  float v=(j+.5f)/512;
+  cells[j*W+i]=pack(xenon((i%1024+.5f)/1024,v,i>=1024));
+ }
+ for(int j=512;j<H;j++)for(int i=0;i<1024;i++){
+  auto block=Hecklicht::optic((i+.5f)/1024,(j%256+.5f)/256,j/256-2);
+  cells[j*W+i]=pack(block.lens);
+  cells[j*W+i+1024]=pack(block.beams);
  }
  Bitmap b(W,H,4*W,PixelFormat32bppARGB,(BYTE*)cells.data());
  if(b.Save(L"art/optik.png",&png,nullptr)!=Ok)throw runtime_error("Lichtatlas schreiben");

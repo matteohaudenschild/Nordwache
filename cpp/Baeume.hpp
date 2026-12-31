@@ -27,7 +27,7 @@ void tree(float x,float z,float h,int seed=0,bool far=false,bool lawn=false){
  if(!far){
   spot(x,z,6*s,5.74*s,.62,.03);
   spot(x,z,1.81*s,1.77*s,.8,.034);
-  block(x,z,.525*s,.525*s);
+  roundBlock(x,z,.2625*s,h);
   Stadtgruen::lineTree(x,z,s,lawn);
  }
  float spread=randomf(.8,1.07)*s;

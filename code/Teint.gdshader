@@ -4,6 +4,9 @@ render_mode cull_back, specular_schlick_ggx, diffuse_burley;
 uniform sampler2D farbe : source_color, filter_linear_mipmap_anisotropic;
 uniform float streulicht=.0;
 uniform bool auge=false;
+uniform vec4 iris:source_color=vec4(.34,.221,.158,1.);
+#include "res://code/Braue.gdshaderinc"
+#include "res://code/Augen.gdshaderinc"
 
 float korn(vec2 p){
  vec3 v=fract(p.xyx*vec3(.1231,.1159,.0973));
@@ -17,29 +20,22 @@ void fragment(){
  float falloff=1.-view;
  float distance_m=length(VERTEX);
  if(auge){
-  // Schmale Reflexe auf der Hornhaut. Auf dem kleinen Kugelnetz wird
-  // die Breite mit dem Pixelabstand angehoben, die Energie bleibt begrenzt.
-  vec3 ray=reflect(-VIEW,n);
-  float diameter=length(fwidth(ray));
-  float broad=clamp(diameter*.59,.022,.184);
-  vec2 pane=(ray.xy-vec2(-.270,.232))*vec2(.884,1.321);
-  float blur=length(pane);
-  float glint=1.-smoothstep(.012,.065+broad,blur);
-  float secondary=1.-smoothstep(.0,.044+broad,length(pane-vec2(.132,.009)));
-  float shine=max(.0,ray.y)*(.083+.064*falloff);
-  shine+=(glint*.859+secondary*.266)*(.072/(broad+.054));
-  shine*=smoothstep(.45,.82,ray.z)*(1.-smoothstep(1.59,6.11,distance_m));
-  float socket=1.-.39*smoothstep(-.017,.327,n.y);
-  c*=mix(.54,.91,view)*socket;
-  ALBEDO=c;
-  EMISSION=c*(.113+.54*streulicht)+nordfarbe(vec3(.837,.913,.969)*shine);
-  ROUGHNESS=.23;
-  SPECULAR=.352;
+  vec3 iris_farbe;
+  vec3 glanz;
+  auge_licht(c,UV,UV2,n,VIEW,distance_m,iris_farbe,glanz);
+  ALBEDO=iris_farbe;
+  EMISSION=glanz;
+  ROUGHNESS=.219;
+  SPECULAR=.245;
  }else{
-  // UV2.x beschreibt die Abschattung der Augenhöhlen, UV2.y den
-  // weicheren Lichtübergang an Ohrmuscheln, Nasenflügeln und Wangen.
-  float cavity=clamp(UV2.x,.0,1.);
-  float warmth=clamp(UV2.y,.0,1.);
+  float cavity=COLOR.r;
+  float blocked=1.-COLOR.a;
+  float warmth=COLOR.g;
+  vec2 zone=UV2;
+  float inner=1.-smoothstep(18.,44.,abs(UV2.x));
+  zone.y-=mimik.w*(.82+inner*1.56);
+  zone.x+=sign(UV2.x)*min(.0,mimik.w)*(-1.61*inner);
+  float brow=braue(zone,COLOR.b);
   float grain=0.;
   float fade=1.-smoothstep(.47,1.74,distance_m);
   if(fade>.0){
@@ -52,12 +48,15 @@ void fragment(){
   float contrast=dot(c,vec3(.233,.671,.096));
   c=mix(c,vec3(contrast),.073);
   c*=vec3(.931,.935,.934)*(1.+grain);
-  c*=mix(vec3(1.),vec3(.587,.511,.478),cavity);
+  c*=mix(vec3(1.),vec3(.799,.714,.634),cavity);
+  c*=mix(vec3(1.),vec3(.389,.298,.269),blocked);
   c*=mix(vec3(1.),vec3(1.104,.955,.922),warmth);
+  c=mix(c,ton.rgb*(1.105-brow*.369),brow);
   vec3 scatter=c*vec3(1.21,.893,.742);
   ALBEDO=c;
   EMISSION=scatter*(.041+.069*falloff+.042*warmth)+c*streulicht;
-  SPECULAR=.213-.075*cavity;
-  ROUGHNESS=.601+.095*cavity+.066*falloff-grain*.503;
+  AO=.621+.379*COLOR.a;
+  SPECULAR=(.229-.072*cavity-.077*brow)*(1.-blocked*.661);
+  ROUGHNESS=.58+.095*cavity+.066*falloff-grain*.503+.104*brow;
  }
 }

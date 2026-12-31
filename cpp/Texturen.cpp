@@ -76,6 +76,23 @@ struct Canvas{
   g.Restore(state);
  }
 };
+// Tangentennormalen mit positivem Y für die GLB-Studie. Der Spielshader
+// legt in B die Abschattung ab. Im GLB wird dort stattdessen die dritte
+// Komponente des normierten Vektors gebraucht. V wächst beim Wechsel
+// nach Blender in die entgegengesetzte Richtung.
+void studioRelief(const wchar_t* name,int w,int h,const vector<unsigned>& field){
+ vector<unsigned> normals(field.size());
+ for(size_t i=0;i<field.size();++i){
+  auto v=field[i];
+  int x=(v>>16)&255u,y=(v>>8)&255u;
+  float u=(x-127.5f)/127.5f,t=(127.5f-y)/127.5f;
+  float s=127.5f/sqrtf(u*u+t*t+1.f);
+  auto map=[&](float a){return unsigned(clamp(int(128.f+s*a),0,255));};
+  normals[i]=0xff000000u|(map(u)<<16)|(map(t)<<8)|map(1.f);
+ }
+ Bitmap b(w,h,4*w,PixelFormat32bppARGB,(BYTE*)normals.data());
+ if(b.Save(name,&png,nullptr)!=Ok)throw runtime_error("Normalen fuer die Fahrzeugstudie fehlen");
+}
 #include "Flotte.hpp"
 #include "Tasten.hpp"
 void signs(){
@@ -86,7 +103,7 @@ void signs(){
  {Canvas p(1024,256,0xf2f5ee);
   p.fill(0x28549e,0,0,110,256);p.ring(0xffcd48,6,56,60,30,30);p.label(L"D",0xffffff,55,184,60,100);
   p.label(L"SN",0x13181c,285,130,258,245);p.ellipse(0x225370,485,67,34,34);p.ring(0xd14140,6,485,175,40,40);
-  p.label(L"NW 21",0x13181c,769,130,435,245);p.save(L"kenn");
+  p.label(L"NW 21",0x13181c,769,130,435,245);
   p.fill(0xf2f5ee,114,0,320,256);p.fill(0xf2f5ee,531,0,493,256);
   p.label(L"B",0x13181c,306,130,147,245);p.label(L"KT 43",0x13181c,769,130,435,245);p.save(L"kenn_kt");
   p.fill(0xf2f5ee,531,0,493,256);p.label(L"EL 73",0x13181c,769,130,435,245);p.save(L"kenn_zivil");}
@@ -108,6 +125,23 @@ void signs(){
  {Canvas p(512,384,0xe3e5e3);p.fill(0x136b75,0,0,512,90);p.label(L"BESUCH",0xffffff,260,44,235,65);
   p.ellipse(0x5c7583,104,187,45,48);p.ellipse(0x5c7583,104,288,78,58);for(int i=0;i<4;i++)p.fill(0x425366,226,137+i*38,rf(95,242),15);
   for(int i=0;i<55;i+=2)p.fill(night,220+4.4f*i,302,rf(3,8),50);p.save(L"pass");}
+ // Nummern und Farben der Spielausweise. Auf dem hellen Feld links
+ // erscheint im Material das zugehörige Porträt aus der Besucherkontrolle.
+ for(int i=14;i<=16;i++){
+  Canvas p(672,480,0xf2f5f2);
+  p.fill(0x125968,0,0,672,109);
+  p.fill(0x118581,0,105,672,7);
+  p.label(L"BESUCH",0xffffff,180,59,263,73);
+  p.label(L"TORWACHE",0xbee9e6,542,61,163,38);
+  p.fill(0xa6bfcb,43,143,216,252);
+  p.fill(0x125968,43,415,216,10);
+  p.label(L"TAGESAUSWEIS",0x306872,459,175,300,42);
+  p.label(wstring(L"G-")+to_wstring(i),night,458,263,293,124,L"Arial Black",FontStyleRegular);
+  p.line(0xa6bfcb,3,308,340,604,340);
+  p.label(L"GÜLTIG AM BESUCHSTAG",0x354856,460,380,308,35);
+  p.label(L"BITTE ZURÜCKGEBEN",0x355969,459,420,277,28);
+  p.save(wstring(L"besuch")+to_wstring(i));
+ }
  {Canvas p(512,512,0x103246);p.fill(0x00767a,0,0,512,125);p.label(L"WACHRUNDE",0xffffff,256,61,420,74);
   for(int i=0;i<3;i++){Pen a(color(0x8fe7ce),17);int r=57+46*i;p.g.DrawArc(&a,156-r,300-r,r*2,r*2,-45,90);}
   p.ellipse(0xffffff,156,300,17,17);p.label(L"NFC",0xdce9e8,402,438,114,64);p.save(L"leser");}
@@ -346,12 +380,17 @@ void metall(){
 }
 #include "Kronen.hpp"
 #include "Spuren.hpp"
+#include "Scheibenfilm.hpp"
+#include "Lackspur.hpp"
 #include "Optik.hpp"
+#include "Tischkarten.hpp"
 int main(){
  ULONG_PTR token;GdiplusStartupInput input;
  GdiplusStartup(&token,&input,nullptr);
  CLSIDFromString(L"{557cf406-1a04-11d3-9a73-0000f81ef32e}",&png);
+ Tischkarten::build();
  NasseStrasse::maps();
+ Scheibenfilm::build();
  Leuchten::bake();
  // Gleiche Wortmarke auf Ladebild und Fahrzeugen.
  {
@@ -387,6 +426,7 @@ int main(){
   q.ellipse(0x06121d,192,192,10,10,215);
   q.save(L"glasbruch");
  }
+ Lackspur::bake();
  Kronen::bake();
  fuhrpark();signs();ornaments();surface(L"stein",0);surface(L"pflaster",1);surface(L"platte",2);surface(L"asphalt",3);surface(L"rasen",4);flora();kioske();metall();
  GdiplusShutdown(token);cout<<"Texturen fertig\n";

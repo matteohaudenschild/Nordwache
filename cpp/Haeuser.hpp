@@ -27,9 +27,11 @@ void building(V o,V h,float width,float depth,int levels,int style,int number,C 
    if(style==0)rect(0,6.61,.043,width,.174,.26,frame*.96);
   }
   if(office||style==3){
-   float step=width/float(int(width/2.144f));
-   for(float p=-width*.5+step*.5;p<width*.5;p+=step)
-    rect(p,high*.49,.14,.116,high*.98,.378,style==3?C(0xaca89e):C(0x84959d));
+   int count=max(1,int(roundf(width/(office?2.24f:3.17f))));
+   for(int i=1;i<count;i++){
+    float p=-width*.5f+width*i/count;
+    rect(p,high*.49,.12,office?.081:.126,high*.98,.296,style==3?C(0xaca89e):C(0x84959d));
+   }
   }
  }
  if(classic||brick){
@@ -57,30 +59,71 @@ void building(V o,V h,float width,float depth,int levels,int style,int number,C 
   V norm=axis.cross(Y);
   int n=max(1,int(roundf(span/(office?2.24f:brick?2.173f:3.17f))));
   float w=span/n;
-  bool shop=front&&width>11&&number%3!=0&&!remote&&style!=4;
-  for(int j=front?0:1;j<rows;++j){
+  bool gallery=office&&number==6&&front;
+  bool shop=front&&width>11&&(number%3!=0||gallery)&&!remote&&style!=4;
+  string window=office?"glasbuero":"altglas";
+  C trim=office?C(0x41545d):brick?C(0x383e41):frame;
+  // Die Farbe codiert Scheibenmaß, Variation und Raumnummer. Alle 24
+  // Räume teilen ein Material, auch die Auslagen und Türen im Erdgeschoss.
+  auto pane=[&](V center,float a,float b,int room,float seed,bool door=false){
+   panel(center,axis*a,Y*b,C(a*.2f,b*.2f,seed,float(room+32*int(door))/255.f),window);
+  };
+  auto reveal=[&](V mid,float a,float b,bool ground){
+   float lip=office?.037f:.056f;
+   float step=ground?.134f:.085f;
+   V x=axis*(a*.5f),y=Y*(b*.5f);
+   V u=x+axis*lip,v=y+Y*lip;
+   V inner[4]={-x-y,x-y,x+y,-x+y};
+   V outer[4]={-u-v,u-v,u+v,-u+v};
+   V side=mid+norm*step;
+   for(int i=0;i<4;i++){
+    int q=(i+1)%4;
+    quad(side+outer[i],side+outer[q],side+inner[q],side+inner[i],trim*(i==2?.91f:1.f));
+    quad(side+inner[i],side+inner[q],mid+inner[q],mid+inner[i],trim*(i==2?.347f:i==0?.883f:.616f));
+    quad(mid+outer[i]-norm*.061,mid+outer[q]-norm*.061,side+outer[q],side+outer[i],trim*.811);
+   }
+  };
+  for(int j=0;j<rows;++j){
    for(int i=0;i<n;++i){
     float x=(i+.5f)*w-span*.5f;
     float ww=office?w-.106:(j==0?.799:.553)*w;
     float hh=office?pitch-.331:(j==0?2.361f:2.037f);
     bool door=front&&i==n/2&&j==0&&!remote;
+    bool display=shop&&j==0;
+    int variation=(i+number+(i>n/2))%2;
+    int room=display?number%8+variation*8:16+(office||brick?4:0)+((number*41+i*23+j*7+i*j+int((axis.x+2*axis.z)*3)+8)%4);
     if(door){
      rect(x,1.382,.055,2.095,2.86,.133,0x252f35);
-     panel(at(x,1.323,.126),h*1.79,Y*2.59,C(0x305664),"fenster");
-     band(x,1.26,.15,.049,2.55,0xd7d3c7);
-     band(x-.19,1.16,.16,.039,.41,0xf5ebca);
+     pane(at(x,1.323,.128),1.79,2.59,shop?room:23,.46f,true);
+     rect(x,1.331,.154,.049,2.59,.046,steel);
+     rect(x,.112,.156,1.793,.152,.051,trim);
+     for(float side:{-.153f,.153f}){
+      V p=at(x+side,1.161,.249);
+      rod(p-Y*.313,p+Y*.313,.027,.028,metal);
+      for(float z:{-.24f,.24f})rod(p+Y*z,p+Y*z-norm*.115,.021,.022,metal);
+     }
      rect(x,2.798,.536,2.826,.139,1.29,steel);
      if(!shop)band(x,2.712,.75,1.658,.06,0xffe6be);
      continue;
     }
-    V p=edge+axis*x+norm*.037+Y*(.195+pitch*(.5+j));
-    C glasscol=office?C(0x456479):brick?C(0x2d464e):C(0x35526b);
+    V p=edge+axis*x+norm*.058+Y*(.195+pitch*(.5+j));
+    if(display){
+     p.y=1.537f;
+     ww=w-(office?.214f:.301f);
+     hh=2.302f;
+    }
+    // Für neu verglaste Seitenwände keine Zufallswerte der übrigen Stadt verbrauchen.
+    float rnd=(!front&&j==0)?float((27*i+number*41)%51)/51.f:(randomf(.692,1.24)-.692f)/.548f;
     if(front&&!remote&&classic&&j!=0){
      band(x,p.y,.031,ww+.234,hh+.234,frame*.953);
      band(x,p.y-.515*hh,.063,ww+.377,.121,frame*.86);
      if(j==1)band(x,p.y+.55*hh,.057,ww+.43,.158,frame);
     }
-    panel(p,axis*ww,Y*hh,glasscol*randomf(.692,1.24),office?"glasbuero":"altglas");
+    pane(p,ww,hh,room,rnd);
+    if(front&&!remote&&j<2)reveal(p,ww,hh,j==0);
+    if(front&&!remote&&j==0&&!office){
+     rect(x,p.y-hh*.5-.086,.125,ww+.201,.099,.321,trim*.91);
+    }
     if(front&&!remote&&j>=1&&(i==1||i==n-2)&&style!=1&&style!=2&&number%2==1){
      rect(x,p.y-1.194,.539,w-.177,.176,1.26,frame*.884);
      rect(x,p.y-.679,1.075,w-.148,.902,.074,style==0?C(0x626568):C(0xb6b5aa));
@@ -93,15 +136,25 @@ void building(V o,V h,float width,float depth,int levels,int style,int number,C 
     }
    }
   }
-  if(shop){
+  if(shop&&!gallery){
    int id=number%8;C trim[]={0x283e36,0x792e2a,0x134689,0xbc4b42,0x394751,0x5e7950,0x182b35,0x464445};
    if(number%2==0){
     V t=at(0,3.204,.171),a=t-h*width*.487,b=t+h*width*.487;
-    quad(a+f*1.409-Y*.418,b+f*1.409-Y*.418,b,a,trim[id]);
-    band(0,2.686,1.58,width*.974,.223,trim[id]*.84);
-    logo(at(0,2.643,1.596),h*4.44,.468,id);
+    V slope=f*1.409-Y*.418;
+    quad(a+slope,b+slope,b,a,trim[id]);
+    quad(a-Y*.019,b-Y*.019,b+slope-Y*.019,a+slope-Y*.019,trim[id]*.777f);
+    for(int count=max(2,int(width/3.2f)),j=0;j<=count;j++){
+     V p=a+(b-a)*(.012f+.976f*j/count)-Y*.051f;
+     rod(p,p+slope,.039,.037,steel);
+     rod(p-Y*.513,p+slope*.62f,.039,.038,metal);
+    }
+    rect(0,2.678,1.578,width*.974,.238,.024,trim[id]*.88f);
+    rect(0,2.557,1.578,width*.976,.03,.046,trim[id].mix(milk,.31f));
+    logo(at(0,2.683,1.606),h*3.47,.304,id);
    }else{
-    rect(0,3.26,.307,width*.84,.762,.514,trim[id]);
+    rect(0,3.26,.307,width*.928,.762,.514,trim[id]);
+    rect(0,2.881,.33,width*.929,.054,.525,steel);
+    rect(0,3.644,.33,width*.93,.047,.541,trim[id].mix(milk,.31f));
     logo(at(0,3.262,.574),h*min(width*.769f,6.312f),.716,id);
    }
   }

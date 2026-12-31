@@ -1,5 +1,5 @@
 SICHERHEIT NORD SIMULATOR
-Objektschutz in Berlin   /   Windows x64   /   Version 3.2.0
+Objektschutz in Berlin   /   Windows x64   /   Version 3.3.0
 
 Spiel starten, teilen und aktualisieren
 
@@ -91,6 +91,11 @@ steigst du selbst ein. Die Insassen gehen zum Gehweg. Bei 20 der 51
 fahrenden Autos ist auch der Beifahrersitz besetzt. Zäune und andere
 Autos können die Sicht versperren.
 
+Mit C öffnest du die vordere Tür eines abgestellten Wagens von außen.
+Tritt etwas zurück, damit sie aufschwingen kann. Mit C schließt du die
+Tür wieder. E genügt zum Einsteigen. Warte kurz, bis die bisherigen
+Insassen ausgestiegen sind und du am Steuer sitzt. Dann kannst du losfahren.
+
 Du kannst auch Kombi, Limousine, SUV, Kompaktwagen und Transporter fahren.
 Wenn du in der Schicht einen fremden Wagen übernimmst, wechselst du ins
 freie Spiel. Deinen letzten Dienststand erreichst du über das Hauptmenü.
@@ -110,6 +115,9 @@ Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
   Perspektive. Auf „Schnell“ zeigen sie Ausschnitte des Rückspiegels.
   Die Spiegel arbeiten mit geringerer Bildrate. Bei einem Fahrzeug neben
   dir leuchtet die Spurwechselwarnung. Die Blinker stellen sich zurück.
+• Ist es eng, klappe die Spiegel bei langsamer Fahrt mit K ein. Mit K
+  klappst du sie wieder aus. Beim Beschleunigen öffnen sie sich von selbst.
+  An einem Pfosten oder einem anderen Wagen können sie nachgeben.
 • Bei Vorwärtsfahrt bremst du mit S (Controller LT), beim Rückwärtsfahren
   mit W (RT). Lass die Taste am Haltepunkt los, sonst wechselst du nach
   einer kurzen Pause die Richtung. Mit der Leertaste (A) sperrst du die
@@ -120,9 +128,14 @@ Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
 • Gewicht, Radstand, Lenkwinkel und Motorleistung unterscheiden sich je
   nach Fahrzeug. Bei Regen verlängert sich der Bremsweg. Scharfe Kurven
   verringern die Haftung, die dir zum Beschleunigen und Bremsen bleibt.
+  Die Automatik schaltet bis in den sechsten Gang. Bei durchdrehenden
+  Vorderrädern nimmt die Antriebsschlupfregelung Leistung zurück. Bei
+  einer Vollbremsung dosiert das ABS die Bremskraft für jedes Rad einzeln.
+  Die Handbremse wirkt davon unabhängig.
 • Ein Anstoß kann Karosserie und Fahrtrichtung verändern und einen anderen
   Wagen verschieben. Ein Streifen an einem Hindernis kostet weniger Tempo
-  als ein frontaler Aufprall. Die Karosserie zeigt bis zu zwei Dellen.
+  als ein frontaler Aufprall. Der Wagen zeigt bis zu sechs Schadstellen.
+  Du kannst sehen, wo der Lack abgeschürft ist oder das Licht ausfällt.
   Beim Rangieren folgen die Kontakte der Rundung der Stoßfänger. Vorn
   und hinten fällt diese Rundung je nach Fahrzeug unterschiedlich aus.
 • Ein rutschender Wagen kann auch ein stehendes oder geparktes Auto
@@ -132,6 +145,29 @@ Die Übernahme fremder Fahrzeuge ist eine erfundene Spielmechanik.
   Fahren, Zusammenstöße und rote Ampeln kannst du Punkte verlieren.
 • Zum Aussteigen musst du anhalten. Falls beide Türen blockiert sind,
   versetze den Wagen ein kurzes Stück und versuche es erneut.
+
+
+Fahrzeugkontrolle und Pannenhilfe
+
+Drücke F3 oder wähle auf dem Tablet „Fahrzeug“. Prüfen kannst du den
+stehenden Wagen, in dem du sitzt oder neben dem du nach dem Aussteigen
+stehst. Den Dienstwagen kannst du schon vor der ersten Fahrt prüfen.
+Das Kennzeichen oben rechts zeigt, welcher Wagen gerade ausgewählt ist.
+
+• Vergleiche an jedem Rad den aktuellen Druck mit dem Sollwert darunter.
+  Die Vorderachse ist im Bild oben. Die Kürzel VL, VR, HL und HR stehen
+  für vorn links, vorn rechts, hinten links und hinten rechts. Rote Striche
+  vor oder hinter dem Wagen kennzeichnen beschädigte Leuchten.
+• Über „Prüfung eintragen“ hältst du den Zustand im Wachbuch fest. Die
+  Kontrolle ist freiwillig. Ein bereits eingetragener Befund erscheint
+  erst wieder als neuer Eintrag, wenn sich der Zustand ändert.
+• Nach einem harten Treffer am Rad oder am Bordstein kann der Reifendruck
+  langsam sinken. Der Wagen rollt schwerer und kann zur Seite ziehen.
+  Bei einer Warnung anhalten und über F3 die „Pannenhilfe“ wählen.
+• Vor der Bestätigung siehst du die Dauer. Die Reparatur kostet Spielzeit.
+  Du brauchst sie in Echtzeit nicht abzuwarten. Befund und Reparatur
+  landen im Wachbuch. Bereits verlorene Punkte erhältst du nicht zurück.
+  Deine Termine und die bestellte Lieferzeit bleiben gleich.
 
 
 Bedienung
@@ -158,6 +194,7 @@ Bedienung
    Tab                         Wachbuch und Auftrag
    F1                          Tastenübersicht
    F2                          Spielanzeigen aus- oder einblenden
+   F3                          Fahrzeug prüfen und Pannenhilfe rufen
    F4                          Zwischen trockenem Wetter und Regen wechseln
    F11                         Zwischen Fenster und Vollbild wechseln
    Esc                         Dialog schließen oder Spiel pausieren
@@ -165,9 +202,11 @@ Bedienung
    W und S im Auto             Gas geben, bremsen, bei Stillstand rückwärts
    A und D im Auto             Lenken
    Leertaste im Auto           Handbremse
-   C                           Zwischen Cockpit und Außenkamera wechseln
+   C zu Fuß                    Vordere Autotür öffnen oder schließen
+   C im Auto                   Zwischen Cockpit und Außenkamera wechseln
    G                           Zufahrt in der Nähe fernbedienen
    H                           Hupen
+   K                           Außenspiegel ein- oder ausklappen
    N                           Karte oder Funkdisplay im Dienstwagen
    1 / 2 / 3 im Auto           Links blinken, rechts blinken, Warnblinkanlage
 
@@ -181,7 +220,12 @@ angehaltenen Wagen frei oder sendet den Funkspruch. Halte das Steuerkreuz
 nach links gedrückt, um das Funkgerät abzulesen. Im Wagen lenkst du mit
 dem linken Stick. RT gibt Gas und LT bremst. A zieht die Handbremse. X wechselt
 die Kamera. Mit LB und RB blinkst du, das Steuerkreuz unten aktiviert den
-Warnblinker. Die vollständige Übersicht findest du unter F1 und „Gamepad“.
+Warnblinker. Tippe im Dienstwagen auf dem Steuerkreuz nach links für das
+Borddisplay, halte links zum Anklappen der Spiegel. Zu Fuß bedienst du die
+Tür mit X, solange du die Pistole weggesteckt hast. Über die Karte erreichst
+du „Fahrzeug“. Die vollständige Belegung findest du unter F1 und „Gamepad“.
+Unter „Kamera und Leistung“ lässt sich die Controller-Vibration für
+Bodenwellen, rutschende Räder, ABS und Kollisionen anpassen oder abschalten.
 
 
 Ausrüstung und Spielfiguren
@@ -211,8 +255,15 @@ fortsetzen“ erneut öffnen. Das freie Spiel wird nicht gespeichert.
 Was dich in der Schicht erwartet
 
 • Am Eingang vergleichst du die vorgelegten Ausweise mit der Terminliste.
-  Bei einer Rückfrage unterstützt dich dein Kollege Philipp. Für berechtigte
-  Personen öffnest du das Tor und schließt es nach dem Durchgang wieder.
+  Prüfe Namen, Nummer und Gültigkeit. Vergleiche das Ausweisfoto mit der
+  Person vor dir. Bei einer Rückfrage unterstützt dich dein Kollege Philipp.
+  Für berechtigte Personen öffnest du das Tor und schließt es nach dem
+  Durchgang wieder.
+
+• Die Gäste tragen ihren Besucherausweis am Oberkörper und gehen zum
+  Empfang. Am Tresen im Foyer öffnest du die Besuchsliste mit E. Hier
+  kannst du die Ankunft der Gäste im Wachbuch vermerken. Die Einträge
+  sind freiwillig. Im freien Spiel kannst du die Liste nur ansehen.
 
 • Im Hof erreichst du die Torwache über die offene Seitentür. Sieh dir
   die drei laufenden Kamerabilder am Schreibtisch an. Richte den Blick
@@ -226,7 +277,11 @@ Was dich in der Schicht erwartet
   Bei einer Gefahrenstelle stellst du das Warnschild auf und rufst den
   Hausdienst.
 
-• An der Fahrzeugzufahrt überprüfst du den Lieferschein. Der Lieferwagen
+• An der Fahrzeugzufahrt vergleichst du Auftrag, Uhrzeit und Kennzeichen
+  auf Lieferschein und Bestellliste. Vergleiche auch das Kennzeichen im
+  Kamerabild mit beiden Dokumenten. Die Unterlagen können übereinstimmen
+  und trotzdem zu einem anderen Fahrzeug gehören. Bei Abweichungen wählst
+  du „Disposition anrufen“. Bestätige erst danach. Der Lieferwagen
   braucht für die Ein- und Ausfahrt eine freie Fahrspur. Nach dem Entladen
   gehen die Rückfahrlichter an. Warte, bis der Wagen vor der Zufahrt
   steht, und schließe das Tor.
@@ -272,7 +327,9 @@ fest einstellen. Die Automatik verändert diesen Wert dann nicht mehr.
 Schaltest du die Grafikautomatik unter „Kamera und Leistung“ ganz aus,
 bleibt „Auto“ bei 100 %. Mit der Bildrate siehst du den aktuellen Wert.
 Mit F4 oder in den Einstellungen kannst du Regen auswählen. Im Cockpit hörst
-du die Scheibenwischer. Draußen ändern sich die Schrittgeräusche.
+du die Scheibenwischer. Seitlich ziehen Tropfen über die Scheiben. Bei
+„Fein“ verzerren sie den Blick nach draußen. In der Torwache und unter
+Vordächern wird das Regengeräusch leiser.
 
 Die schnelle Grafikstufe vereinfacht die Darstellung nasser Oberflächen.
 Beim Laden bereitet das Spiel Cockpit, Regen und die Spiegelungen von

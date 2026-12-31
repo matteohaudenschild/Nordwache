@@ -44,15 +44,19 @@ func build(game):
 		rect(x-8.5,104,17,64,"88a1a1")
 		rect(x-6,104,12,64,road)
 	for x in game.k.obstacles:
-		if x.size.x>6. and x.size.y>6.:
+		if x.size.x>6. and x.size.y>6. and x not in game.k.circles:
 			rect(x.position.x,x.position.y,x.size.x,x.size.y,"344d59")
 	rect(-25,-25,50,37,"26746a")
 	rect(-24.57,-24.57,49.14,36.14,"173f42")
 	rect(-3.54,-17.35,21.1,17.35,"506e78")
 	rect(7.5,7.53,5.914,3.98,"87aaaa")
-	for j in 59:
-		var w=sqrt(maxf(0.,9.84*9.84-pow((29.-j)/3.,2.)))
-		rect(-9.-w,-17.31+j/3.,w*2,.351,"506e78")
+	var circle:Rect2=game.k.rotunda
+	var radius=circle.size.x*.5
+	var mid=circle.get_center()
+	for j in ceili(2.*radius*F):
+		var z=(j+.5)/F-radius
+		var w=sqrt(maxf(.0,radius*radius-z*z))
+		rect(mid.x-w,mid.y+z-.5/F,w*2.,1./F,"506e78")
 	for j in [5.5,17.743]:rect(j-1.64,11.44,3.28,.6,"9edacd")
 	city.generate_mipmaps()
 	atlas=ImageTexture.create_from_image(city)

@@ -33,7 +33,7 @@ func go():
 	var passengers=t.cars.filter(func(c):return c.guest_id>0)
 	check(passengers.size()==20,"Gemischte Belegung")
 	check(passengers.all(func(c):return c.guest_id!=c.npc_id),"Verschiedene Figuren")
-	check(g.k.streets.get_width()==1152 and g.k.streets.get_height()==768 and g.k.streets.get_layers()==8,"Umgebungsbilder")
+	check(g.k.streets.get_width()==576 and g.k.streets.get_height()==384 and g.k.streets.get_layers()==250,"Umgebungsbilder")
 	var count_before=0
 	var count_after=0
 	for i in 5:
@@ -105,6 +105,17 @@ func go():
 		if t.dismounted.size()!=2:continue
 		var a=t.dismounted[0]
 		var r=t.dismounted[1]
+		for pair in [[driver,a],[rider,r]]:
+			var seat=pair[0].suit
+			var foot=pair[1].outfit
+			check(foot!=null and seat.style==foot.style and foot.style>0,"Kleidung beim Aussteigen"+name)
+			if not foot:continue
+			check(foot.id==seat.id and (not foot.badge or not foot.badge.visible),"Identität, kein Besucherausweis"+name)
+			for idx in [1,3]:
+				var src=seat.actor.get_surface_override_material(idx)
+				var dst=foot.actor.get_surface_override_material(idx)
+				var attr="ziel" if idx==1 else "pigment"
+				check(src!=null and dst!=null and src.get_shader_parameter(attr)==dst.get_shader_parameter(attr),"Farben "+str(idx)+name)
 		check(a.flat().distance_to(r.flat())>.6 and not rider.visible,"Türen ohne Überlappung"+name)
 		update(350)
 		check(not b.road(a.flat(),0.) and not b.road(r.flat(),0.),"Beide auf dem Gehweg"+name)

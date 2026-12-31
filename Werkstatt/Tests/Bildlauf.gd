@@ -83,8 +83,11 @@ func check_car(key:String):
 	var old=[m.pitch,m.roll,m.lock,m.heave,m.rpm,b.speed,b.car_pos,b.car_angle,m.spin.duplicate()]
 	b.update_view(.002,.5)
 	check(end_wipe<.04 and minf(b.last_drop,1.-b.last_drop)<.024,"Wischer läuft durch "+key)
-	check(absf(changed)>.0001 and absf(b.last_grip+(m.lock+changed*.5)*3.93)<.00051,"Lenkrad folgt "+key)
-	check(absf(b.body_shell.position.y-.5*(b.previous_tilt.y+m.heave))<.000001,"Einfedern "+key)
+	check(absf(changed)>.0001 and absf(b.last_grip+(m.lock+changed*.5)*preload("res://code/Lenksaeule.gd").RATIOS[key])<.00051,"Lenkrad folgt "+key)
+	var axle=m.axle_height[0]
+	var axis:Vector3=b.body_shell.transform*(Vector3.UP*axle)
+	var target=Vector3.UP*(axle+.5*(b.previous_tilt.y+m.heave))
+	check(axis.distance_to(target)<.000001,"Einfedern um die Nabenhöhe "+key)
 	check(absf(b.body_shell.rotation.z-.5*(b.previous_tilt.z+m.roll))<.000001,"Neigung "+key)
 	check(old==[m.pitch,m.roll,m.lock,m.heave,m.rpm,b.speed,b.car_pos,b.car_angle,m.spin.duplicate()],"Keine Rückwirkung auf Physik "+key)
 	print("Blickfehler ",key," ",error," Winkel ",rotate," Rad ",spin_error)
@@ -102,5 +105,9 @@ func check_loose():
 	b.step(1./60.)
 	t.render_frame(.25)
 	check(old.distance_to(a.pos)>.06,"Rutschbewegung vorhanden")
-	check(b.plane(a.model.position).distance_to(old.lerp(a.pos,.25))<.0001,"Rutschen über beide Teilschritte")
+	var center:Vector3=a.model.to_global(Vector3.UP*g.k.flotte.hubs[a.key][0].y)
+	check(b.plane(center).distance_to(old.lerp(a.pos,.25))<.0001,"Rutschen über beide Teilschritte")
+	var model=a.model.transform
+	for j in 15:t.render_frame(.25)
+	check(model.is_equal_approx(a.model.transform),"Kein Versatz bei wiederholter Darstellung")
 	check(absf(angle_difference(a.model.rotation.y,lerp_angle(initial,a.yaw,.25)))<.0001,"Drehung über beide Teilschritte")

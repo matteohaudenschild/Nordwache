@@ -55,7 +55,7 @@ function Invoke-GameCheck([string]$name, [string]$extras = '', [bool]$display = 
     Write-Output ("Bestanden in {0:N1} s" -f $time.Elapsed.TotalSeconds)
 }
 Invoke-GameCheck 'Import'
-foreach ($name in 'Fahrtest','Mitfahrt','Dynamik','Kurve','Bremsen','Ausrollen','Kontur','Abprall','Fremdstoss','Abgleiten','Radkontakt','Abstellen','Bildlauf','Radlauf','Wischfeld','Rangieren','Beleuchtung','Ampelwechsel','Spurtreue','Ausweichen','Blickkontakt','Haltezeichen','Anhalteweg','Fahrzeugwahl','Pedale','Handgeraet','Bedienung','Spielstand','Schichtstart','Torwache','Anlieferung','Markierungen','Vorrang','Strassen','Grafik') { Invoke-GameCheck $name }
+foreach ($name in 'Fahrtest','Mitfahrt','Dynamik','Antrieb','Kurve','Bremsen','Antiblockieren','Vibration','Reifenspuren','Ausrollen','Kontur','Anstoss','Zweierstoss','Parkstoss','Gurt','Reifendruck','Lack','Abprall','Fremdstoss','Abgleiten','Radkontakt','Bodenfahrt','Wasserfilm','Abstellen','Bildlauf','Radlauf','Wischfeld','Heckwischer','Rangieren','Rueckfahrt','Beleuchtung','Ampelwechsel','Spurtreue','Ausweichen','Blickkontakt','Anprobe','Stoffe','Lidschlag','Dienstfunk','Schritte','Fussweg','Rundung','Bordsteig','Griff','Lenksaeule','Beinfreiheit','Haltezeichen','Anhalteweg','Fahrzeugwahl','Tuerbau','Dachkante','Radhaus','Federweg','Spiegelkontakt','Schwenkbereich','Umstieg','Ausstieg','Pedale','Handgeraet','Bedienung','Spielstand','Schichtstart','Torwache','Kennzeichen','Besuch','Empfang','Anlieferung','Markierungen','Vorrang','Strassen','Grafik') { Invoke-GameCheck $name }
 $fahrt = "$Verkehr"
 if ($Hindernisse) { $fahrt += ' hindernisse' }
 if ($Regen) { $fahrt += ' nass' }
@@ -69,7 +69,23 @@ if ($Bildschirm) {
     Invoke-GameCheck 'Pult' '' $true
     Invoke-GameCheck 'Nahlicht' '' $true
     Invoke-GameCheck 'Bildflaeche' '' $true
+    Invoke-GameCheck 'Allee' '' $true
+    Invoke-GameCheck 'Schaufenster' '' $true
     Invoke-GameCheck 'Spaltmass' '' $true
+    Invoke-GameCheck 'Lichtglas' '' $true
+    Invoke-GameCheck 'Ruecklicht' '' $true
+    Invoke-GameCheck 'Fahrzeugkontrolle' '' $true
+    Invoke-GameCheck 'Instrumente' '' $true
+    Invoke-GameCheck 'Lieferbild' '' $true
+    Invoke-GameCheck 'Radlast' '' $true
+    Invoke-GameCheck 'Abdruck' '' $true
+    Invoke-GameCheck 'Gischt' '' $true
+    Invoke-GameCheck 'Glasregen' '' $true
+    Invoke-GameCheck 'Handschuh' '' $true
+    Invoke-GameCheck 'Regenschutz' '' $true
+    Invoke-GameCheck 'Lacklicht' '' $true
+    Invoke-GameCheck 'Laternen' '' $true
+    Invoke-GameCheck 'Lichtkegel' '' $true
 }
 if ($Messung) { Invoke-GameCheck 'Messung' '1' $true }
 if ($Fahrtprofil) { Invoke-GameCheck 'Fahrtprofil' '' $true }

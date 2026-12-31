@@ -27,8 +27,9 @@ struct Knoten{
   return max(tmin,min(x,y))<=min(tmax,max(x,y));
  }
 };
-struct Baum{
- vector<Dreieck> triangles;
+template<class Face>
+struct Hierarchie{
+ vector<Face> triangles;
  vector<Knoten> nodes;
  void build(int id,int first,int last){
   Knoten box;
@@ -52,6 +53,11 @@ struct Baum{
  }
  static float rev(float v){return abs(v)<1e-8f?1e8f:1.f/v;}
  float shoot(V p,V d,float limit)const{
+  return shoot(p,d,limit,[](const Face&,float,float){return true;});
+ }
+ // Zusätzlicher Deckungstest für durchbrochene Flächen, z. B. Haar.
+ template<class Rule>
+ float shoot(V p,V d,float limit,const Rule& visible)const{
   V inv(rev(d.x),rev(d.y),rev(d.z));
   int stack[48]={0};
   int top=1;
@@ -76,12 +82,13 @@ struct Baum{
     float v=d.dot(q)*invDet;
     if(v<0.f||u+v>1.f)continue;
     float w=t.v.dot(q)*invDet;
-    if(w>1.e-5f&&w<result)result=w;
+    if(w>1.e-5f&&w<result&&visible(t,u,v))result=w;
    }
   }
   return result;
  }
 };
+using Baum=Hierarchie<Dreieck>;
 bool solid(const string& s){
  for(const char* x:{"glas","autoglas","scheibe","glasbuero","spiegel","spiegel_r","spiegel_l","tropfen","shade","schein","lichtkegel","fenster","licht","signal","laub"})if(s==x)return false;
  return true;
@@ -163,7 +170,7 @@ void bake(const string& key,float limit,float strength,int rays){
     }
     entry->second=std::clamp(1.f-total*strength/float(rays),.47f,1.f);
    }
-   if(mat=="velours"||mat=="zierleiste"||mat=="wurzelholz")s.cols[i].a=entry->second;
+   if(mat=="handschuh"||mat=="uniformstoff"||mat=="velours"||mat=="zierleiste"||mat=="wurzelholz")s.cols[i].a=entry->second;
    else s.cols[i]=s.cols[i]*entry->second;
   }
  }
@@ -173,10 +180,13 @@ void compute(){
  for(int i=0;i<6;i++){
   string ext=i?std::to_string(i-1):"";
   bake("cockpit"+ext,.234f,.763f,38);
+  bake("armaturen"+ext,.234f,.763f,38);
   bake("lenkrad"+ext,.062f,.644f,32);
  }
- for(const char* name:{"hand_l","hand_r","stuetzhand","funkgeraet","funkdaumen","pistole","schlitten","stock"})
+ for(const char* name:{"hand_l","hand_r","nabe","konsole","stuetzhand","funkgeraet","funkdaumen","pistole","schlitten","stock"})
   bake(name,.062f,.542f,28);
+ bake("aermel",.045f,.512f,27);
+ bake("dachkonsole",.113f,.635f,34);
  bake("wachpult",.255f,.66f,28);
  for(const char* name:{"fuss","zufahrt","dienst","koffer","botschaft"})
   bake(name,.686f,.415f,17);

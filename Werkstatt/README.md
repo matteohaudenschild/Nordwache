@@ -4,7 +4,7 @@ Zum Bearbeiten des Spiels reichen die mitgelieferten Ressourcen und Godot 4.7.2.
 
 ## Das Dienstfahrzeug in Blender bearbeiten
 
-[Revier21.blend](Revier21.blend) enthält den Wagen samt sechs eingebetteten Bildern, Beleuchtung und einer Studiokamera. Öffne die Datei in Blender 4.5 LTS. Die Karosserie hat eine eigene UV-Karte für die Beklebung. **F12** rendert die Studioansicht. Die Spielfassung erzeugt das Skript [Fahrzeuge.py](Fahrzeuge.py) aus den Ausgangsmodellen. Änderungen an der Studiokopie allein erscheinen daher noch nicht im Spiel.
+[Revier21.blend](Revier21.blend) enthält den Wagen samt acht eingebetteten Bildern, Beleuchtung und einer Studiokamera. Öffne die Datei in Blender 4.5 LTS. Die Karosserie hat eine eigene UV-Karte für die Beklebung. Alle vier Räder haben ihren Ursprung an der jeweiligen Nabe. Die Bremssättel bleiben beim Drehen stehen. Die Spiegel bestehen aus einzeln bearbeitbaren Teilen. **F12** rendert die Studioansicht. [Studio.py](Studio.py) baut den Hintergrund mit Hohlkehle und die sechs Flächenlichter auf. Die Spielfassung erzeugt das Skript [Fahrzeuge.py](Fahrzeuge.py) aus den Ausgangsmodellen. Änderungen an der Studiokopie allein erscheinen daher noch nicht im Spiel.
 
 ![Dienstwagen in der Studiobeleuchtung von Blender](../docs/Modell.png)
 
@@ -12,15 +12,22 @@ Zum Bearbeiten des Spiels reichen die mitgelieferten Ressourcen und Godot 4.7.2.
 
 | Änderung | Zuständige Datei |
 | --- | --- |
-| Beschriftung, Nummernschilder, Tacho | `cpp/Flotte.hpp`, `cpp/Skalen.hpp` |
-| UV-Projektion, Räder, Anbauteile und Modellstufen | `Werkstatt/Fahrzeuge.py` |
-| Scheinwerfereinsätze, Rückleuchten, Kühlergitter und Reifenprägung | `cpp/Optik.hpp` |
+| Beschriftung, Nummernschilder, Tacho | `cpp/Flotte.hpp`, `cpp/Kennzeichen.hpp`, `cpp/Skalen.hpp` |
+| UV-Projektion, Räder, Anbauteile und Modellstufen | `Werkstatt/Fahrzeuge.py`, `Werkstatt/Radsatz.py`, `Werkstatt/Radlauf.py` |
+| Griffe, Türfugen, Dichtungen und Sitzbezüge | `Werkstatt/Tueren.py`, `Werkstatt/Glasrahmen.py`, `Werkstatt/Polster.py` |
+| Außenspiegel, Kühler, Schildträger und Schrauben | `Werkstatt/Aussenspiegel.py`, `Werkstatt/Frontteile.py` |
+| Scheinwerfereinsätze, Rückleuchten, Kühlergitter und Reifenprägung | `cpp/Optik.hpp`, `cpp/Ruecklicht.hpp`, `Werkstatt/Lichtglas.py`, `Werkstatt/Streuscheibe.py`, `Werkstatt/Heckglas.py` |
 | Vereinfachte Fahrzeugmodelle für weite Entfernungen | `cpp/Fernwagen.hpp` |
 | Cockpit, Lenkrad und Bedienelemente | `cpp/Lichter.hpp`, `cpp/Innenraum.hpp`, `code/Lenksaeule.gd` |
-| Radstand, Masse, Lenkung und Bremsen | `code/Fahrwerk.gd` |
-| Lack, Dellen, Glas und Nässe | `code/Fahrzeug.gdshader`, `code/Scheiben.gdshader` |
-| Türen, Scheibenkontakt und Blick | `code/Verkehr.gd`, `code/Scheibenkontakt.gd`, `code/Blick.gd` |
+| Radstand, Masse, Lenkung und Bremsen | `code/Fahrwerk.gd`, `code/Antrieb.gd`, `code/Bremse.gd` |
+| Unebenheiten, Federweg und Plattfuß | `cpp/Fahrgrund.hpp`, `code/Federweg.gd`, `code/Reifendruck.gd` |
+| Drehimpuls, Stoßfänger und Kontakt mit dem Außenspiegel | `code/Kontakt.gd`, `code/Spiegelkontakt.gd` |
+| Gurt, Kamera und Wechsel der Sitzposition | `code/Gurt.gd`, `code/Umstieg.gd`, `code/Ausstieg.gd` |
+| Lack, Dellen, Glas und Nässe | `code/Fahrzeug.gdshader`, `code/Verformung.gdshaderinc`, `code/Scheiben.gdshader` |
+| Türen, Scheibenkontakt und Blick | `code/Verkehr.gd`, `code/Tuerraum.gd`, `code/Scheibenkontakt.gd`, `code/Blick.gd` |
 | Lichtkegel und Regen auf Markierungen | `code/Fahrlicht.gdshader`, `code/Wasserfilm.gdshaderinc` |
+| Regen und Wischer | `cpp/Scheibenfilm.hpp`, `Werkstatt/Heckwischer.py`, `code/Windscheibe.gdshaderinc` |
+| Foyer, Ausweise und Anlieferung | `cpp/Foyer.hpp`, `Werkstatt/Foyer.py`, `code/Schicht.gd`, `code/Wachpult.gd` |
 | Funkgerät und Kontrollpunkte | `cpp/Handfunk.hpp`, `code/Handfunk.gd`, `code/Schicht.gd` |
 | Wachraum, Bildschirme und Tastatur | `cpp/Wachplatz.hpp`, `cpp/Tasten.hpp`, `code/Wachpult.gd` |
 | Bäume, Fahrräder und Stadtmobiliar | `Werkstatt/Kiez.py`, `code/Kiez.gd` |
@@ -43,11 +50,34 @@ Die getestete Werkzeugkette besteht aus Blender 4.5.18 LTS, gltfpack 1.3, Node.j
 
 ### Bewegliche Bauteile
 
-Die Fahrzeugdaten enthalten neben der Karosserie die Drehpunkte der Räder und die Kurven der Wischer. Die Seitenfenster und Teile der Lenksäule tragen Materialkennungen für die Bewegung. Der Blender-Export berechnet auch den Abstand zum nächsten Karosseriespalt. Ändere das Format nur zusammen mit `code/Fuhrpark.gd`, `code/Fahrzeug.gdshader` und `code/Scheiben.gdshader`. Mit `Wischfeld.gd` prüfst du den Verlauf des Wischblatts. `Spaltmass.gd` bewegt die Kamera in Bruchteilen eines Pixels über die Türfugen.
+Die Fahrzeugdaten enthalten die Drehpunkte der Räder, Wischer und Türen. Oberflächen teilen sich die Daten für die normale Ansicht und ein feiner unterteiltes Dreiecksnetz für Dellen. Die Shader lesen aus den UV-Koordinaten und den Vertexfarben unter anderem die Materialart, die Lage auf der Tür, den Abstand zur Fuge und die Zuordnung zum Spiegel. Ändere das Format zusammen mit `code/Fuhrpark.gd`, `code/Fahrzeug.gdshader`, `code/Rad.gdshader` und `code/Scheiben.gdshader`. Mit `Wischfeld.gd` und `Heckwischer.gd` prüfst du den Verlauf der Wischblätter. `Spaltmass.gd` bewegt die Kamera in Bruchteilen eines Pixels über die Fugen.
+
+### Foyer und Schaufenster
+
+Der normale Build verwendet das mitgelieferte `Werkstatt/Foyer.nord` für die Möbel und die plastische Schrift. Um das Modell zu bearbeiten, kannst du aus [Foyer.py](Foyer.py) und den Bildern `botschaft.png` und `wappen.png` die Blender-Datei und die dazugehörigen Spieldaten in einem eigenen Ordner neu erzeugen.
+
+```powershell
+$blender = 'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe'
+$ausgabe = New-Item -ItemType Directory -Force -Path '.build\Foyer'
+& $blender --background --factory-startup --disable-autoexec --threads 3 --python-exit-code 1 --python .\Werkstatt\Foyer.py -- $PWD.Path $ausgabe.FullName
+if ($LASTEXITCODE) { throw 'Foyer konnte nicht gebaut werden.' }
+```
+
+Prüfe `Foyer.blend`. Für das Spiel übernimmst du `Foyer.nord` aus diesem Ordner in die Werkstatt. Baue anschließend die Stadt mit `Bauen.cmd --eigenstaendig` neu, damit sich auch die vorberechnete Beleuchtung ändert.
+
+Die Schaufenster verwenden 24 unterschiedliche Räume aus Blender Cycles mit je einer Ebene für den Vordergrund und einer für den Raum dahinter. `.\Werkstatt\Zimmer.ps1 -Blender $blender` rendert sie in `.build\Zimmer`. `-NurPacken` fasst bereits gerenderte Bilder erneut zusammen. `-Uebernehmen` ersetzt `art/zimmer.nord`. Nach einem Umbau der Fenster auch die Umgebung neu aufnehmen.
+
+### Personen und Ausweise
+
+Alle benötigten Personen liegen fertig in `personen`. Für die optionale Neuerstellung der zusätzlichen Kleidung und der Wimpern benötigen [Garderobe.py](Garderobe.py) und [Wimpern.py](Wimpern.py) die passenden MakeHuman-Rohdaten. Dazu gehören die [System Assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) als `system.zip`, `base.obj`, `rig.game_engine.json`, `weights.game_engine.json` und die verwendeten Formvarianten als `*.target.gz`. Diese Quelldaten liegen außerhalb des Repositorys. Die beiden Skripte bekommen nach `--` zuerst diesen Quellordner und dann einen leeren Arbeitsordner. Die Ergebnisse stehen darunter in `personen`.
+
+[Stoffe.gd](Stoffe.gd) bekommt in Godot ohne Grafik den Pfad zur System-ZIP und einen vorhandenen Zielordner. Es vergleicht die Farben mit den Ausgangsbildern des Spiels und packt Normalen und Verschattung in `stoffe.nord`. Wenn sich die Reihenfolge der Eckpunkte ändert, müssen auch die Daten für das Umgebungslicht neu entstehen. Rufe dazu nach dem Windows-Build im Projektstamm `.\.build\cpp\Portraet.exe` auf. Das Programm ersetzt `personen/eigenlicht.nord`.
+
+Für die sechs Fotos im Besucherdialog verwendet [Lichtbilder.gd](Lichtbilder.gd) die Spielmodelle mit zwei Kamerawinkeln. Das Skript benötigt einen Grafiktreiber und einen bestehenden Ausgabeordner. Übernimm die geprüften Bilder `gast1.png` bis `gast3.png` und `eingang1.png` bis `eingang3.png` nach `art`. Beim nächsten Start verarbeitet Godot die Bilder neu.
 
 ## Spiegelungen nach einem Stadtumbau erneuern
 
-[Umfeld.gd](Umfeld.gd) nimmt die Umgebung an vier Punkten der Spielwelt auf. Pro Punkt entstehen bei Tag und am Abend sechs Blickrichtungen. Die 48 Ansichten werden zu acht Bildern mit je 1152 × 768 Pixeln zusammengefügt. Nur die statische Kulisse gehört in diese Aufnahmen. Fahrzeuge und Menschen kommen erst zur Laufzeit hinzu.
+[Umfeld.gd](Umfeld.gd) nimmt die Umgebung an 113 Punkten der Spielwelt auf. Zu den 42 Kreuzungen kommen die Mittelpunkte der 71 Straßenabschnitte. Pro Punkt entstehen bei Tag und am Abend sechs Blickrichtungen. Vier Standorte vor der Botschaft bekommen eine höhere Auflösung. Zusammen ergeben die 1.356 Ansichten 250 Textur-Ebenen mit je 576 × 384 Pixeln und vorberechneten Verkleinerungen. Nur die statische Kulisse gehört in diese Aufnahmen. Fahrzeuge und Menschen kommen erst zur Laufzeit hinzu.
 
 Die Datei `art/umwelt.nord` liegt im Projekt. Nach einem Umbau der Häuser kannst du sie mit Godot und einem Grafiktreiber neu aufnehmen. Schließe vor dem Ersetzen das laufende Spiel. Der folgende Aufruf setzt einen ersten Projektimport mit Godot voraus.
 
@@ -55,7 +85,7 @@ Die Datei `art/umwelt.nord` liegt im Projekt. Nach einem Umbau der Häuser kanns
 $env:GODOT4 = 'C:\Godot\Godot_v4.7.2-stable_win64.exe'
 $ziel = New-Item -ItemType Directory -Force -Path '.build\Umfeld'
 $programm = (Resolve-Path '.\Werkstatt\Umfeld.gd').Path
-& $env:GODOT4 --rendering-method gl_compatibility --rendering-driver opengl3_angle --resolution 400x225 --disable-vsync --audio-driver Dummy --path . --script $programm -- $ziel.FullName bilder
+& $env:GODOT4 --resolution 889x500 --disable-vsync --audio-driver Dummy --path . --script $programm -- $ziel.FullName bilder
 if ($LASTEXITCODE) { throw 'Umgebung konnte nicht aufgenommen werden.' }
 ```
 
@@ -70,7 +100,7 @@ $env:UE_EDITOR = 'C:\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe'
 .\Werkstatt\Unreal.ps1 -Oeffnen
 ```
 
-Der Aufruf legt eine neue Arbeitskopie unter `.build\UE-…\Revier21` an. Das Skript importiert `Unreal\Modelle\Revier21.glb`, speichert die Karte und öffnet sie zur Prüfung in einem zweiten Editorprozess. Es prüft Dateihash, Maße, Geometrie, Materialien und Kollisionsform. Ohne `-Oeffnen` bleibt der Editor nach der Prüfung geschlossen. Die Prüfung verwendet Direct3D 11 und für diese beiden Prozesse englische Testtexte. Die Sprache der normalen Editoroberfläche bleibt unverändert.
+Der Aufruf legt eine neue Arbeitskopie unter `.build\UE-…\Revier21` an. Das Skript importiert `Unreal\Modelle\Revier21.glb`, speichert die Karte und öffnet sie zur Prüfung in einem zweiten Editorprozess. Es prüft Dateihash, Geometrie, Materialien und Kollisionsformen. Die Abmessungen berechnet das Skript zusätzlich aus den Eckpunkten der glTF-Datei. Beim mitgelieferten Wagen sind es mit Außenspiegeln rund 213,59 × 412,20 × 147,75 cm. Der Import unter UE 5.9 erzeugte fünf konvexe Kollisionskörper. Die Straßenkontakte im Spiel berechnet separat `code/Kontakt.gd`. Ohne `-Oeffnen` bleibt der Editor nach der Prüfung geschlossen. Die Prüfung verwendet Direct3D 11 und für diese beiden Prozesse englische Testtexte. Die Sprache der normalen Editoroberfläche bleibt unverändert.
 
 Der Bericht `Fahrzeug.json` und die Protokolle stehen neben der kopierten `.uproject`. Öffne zum Weiterarbeiten diese Kopie. Ein weiterer Aufruf des Skripts legt eine neue an. Um eine eigene Modellfassung zu testen, ersetze vor dem Aufruf `Werkstatt\Unreal\Modelle\Revier21.glb` durch deine zusammengefasste GLB. Die Prüfung erwartet einen Wagen ähnlicher Größe und Detailstufe.
 
@@ -94,6 +124,15 @@ Weitere Prüfungen lassen sich anhand der Dateien im Ordner [Tests](Tests) nachv
 
 | Bereich | Geprüftes Verhalten |
 | --- | --- |
+| `Antrieb`, `Antiblockieren`, `Gurt` | Raddrehzahlen, wechselnde Haftung, ABS und Bewegung auf beiden Sitzen |
+| `Reifendruck`, `Fahrzeugkontrolle` | Druckverlust, Lenkreaktion, Reparatur und Wachbuch an der echten 3D-Ansicht |
+| `Anstoss`, `Zweierstoss`, `Parkstoss` | Stoßpunkt, Trennung nach einem Treffer und langsames Schieben geparkter Autos |
+| `Radhaus`, `Bodenfahrt`, `Federweg` | Freigang unter den Kotflügeln, Schachtdeckel und Anschläge |
+| `Spiegelkontakt`, `Schwenkbereich`, `Umstieg`, `Ausstieg` | Schwenkwege von Spiegel und Tür, Platz für Kamera und aussteigende Figuren |
+| `Schritte`, `Griff`, `Dienstfunk`, `Lidschlag` | Bodenkontakt der Sohlen, Finger, Mikrofon und Augenbewegung |
+| `Besuch`, `Empfang`, `Kennzeichen`, `Lieferbild` | Ausweisabgleich, Weg ins Foyer, Dokumentfehler und Kamerafoto am Tor |
+| `Schaufenster`, `Laternen`, `Lichtkegel`, `Lacklicht` | Raumtiefe hinter Glas, Straßenbeleuchtung, einzelne Leuchten und Lackspiegelungen |
+| `Glasregen`, `Regenschutz`, `Gischt`, `Abdruck` | Wischerbereich, Regenschatten, Spritzwasser und Radspuren |
 | `Radkontakt`, `Abgleiten`, `Abstellen` | Tatsächliche Radwege nach einem Stoß, Wandkontakt, Einschlag und Federweg nach dem Aussteigen |
 | `Spurtreue`, `Ampelwechsel`, `Ausweichen` | Rollbögen, Gelbentscheidung, Gegenverkehr und Rückkehr auf die Fahrspur |
 | `Markierungen`, `Vorrang` | Übereinstimmung der 57 Übergänge mit den erzeugten Dreiecken, freier Gehweg und Überqueren zu Fuß |

@@ -1,5 +1,6 @@
 #pragma once
 #include "Skalen.hpp"
+#include "Kennzeichen.hpp"
 // Vier unabhängige UV-Bereiche für die Folierung. Maße und Achsen wie in
 // Werkstatt/Fahrzeuge.py. Beide Türen tragen vorwärts lesbare Schriftzüge.
 void fuhrpark(){
@@ -45,37 +46,10 @@ void fuhrpark(){
  mon.label(L"DIENST      /      FUNK      /      FAHRZEUG",0xb4c7cc,512,561,743,35,L"Bahnschrift");
  mon.line(0x5aeccd,6,440,512,581,512);
  mon.save(L"bordfunk");
- // Je 4 Reihen pro Viertel. Das Nummernschild bleibt beim Umsteigen am Auto.
  Canvas medallion(384,384,0x151f26);
  medallion.ellipse(0x26343e,192,192,183,183);
  medallion.ring(0x96a6a7,8,192,192,168,168);
  for(int j:{0,1,2})medallion.poly(j==2?0xaacbcc:0xd9e4e6,{{70.f+j*64,239},{121.f+j*64,135},{154.f+j*64,135},{103.f+j*64,239}});
  medallion.save(L"neutral");
- Canvas plates(2048,2048,0x191f24);
- const wstring letters=L"ABCDEFGHJKLMNPRSTUVWXYZ";
- for(int i=0;i<64;i++){
-  int x=(i%4)*512,y=(i/4)*128;
-  plates.fill(0x121619,x+7,y+6,498,116);
-  plates.fill(0xf6f7ee,x+11,y+11,490,106);
-  plates.fill(0x003788,x+11,y+11,52,106);
-  plates.label(L"D",0xffffff,x+37,y+90,22,32,L"Bahnschrift");
-  for(int j=0;j<12;j++){
-   float rad=j*6.283185f/12.f;
-   plates.ellipse(0xffcd30,x+37+16*cos(rad),y+39+16*sin(rad),1.6f,1.6f);
-  }
-  plates.label(L"B",0x13181c,x+103,y+64,56,94,L"Bahnschrift");
-  int color=i%3==0?0xc2cb8e:i%3==1?0xf28680:0x84a8cf;
-  plates.ellipse(color,x+158,y+40,15,15);
-  plates.ring(0x4e5153,2,x+158,y+40,15,15);
-  plates.line(0x414951,2,x+158,y+40,x+151,y+28);
-  plates.ellipse(0xc9d1c3,x+158,y+85,19,19);
-  plates.ring(0x4b5565,2,x+158,y+85,19,19);
-  plates.fill(0xa73523,x+153,y+78,10,14);
-  wstring id=L"";
-  id+=letters[(i*7+5)%letters.size()];id+=letters[(i*17+2)%letters.size()];
-  id+=L" "+to_wstring(100+(113*i+289)%899);
-  plates.label(id,0x13181c,x+336,y+64,277,94,L"Bahnschrift");
-  for(int dx:{77,481})plates.ellipse(0x626664,x+dx,y+63,3.8,3.8);
- }
- plates.save(L"schilder");
+ Blech::bake();
 }

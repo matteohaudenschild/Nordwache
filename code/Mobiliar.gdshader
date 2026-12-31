@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
+#include "res://code/Kronenwechsel.gdshaderinc"
+uniform bool stamm=false;
 uniform sampler2D farbe : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D kombi : hint_default_white, repeat_enable, filter_linear_mipmap;
@@ -10,8 +12,11 @@ uniform float spaet=0.;
 varying float h;
 void vertex(){
  h=VERTEX.y;
+ fern=.0;
+ if(stamm)fern=kronenanteil(kronenabstand(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD,length(MODEL_MATRIX[1].xyz)));
 }
 void fragment(){
+ if(stamm&&fern>laubraster(FRAGCOORD.xy))discard;
  vec3 basic=texture(farbe,UV).rgb*COLOR.rgb;
  vec3 arm=texture(kombi,UV).rgb;
  float wet=regen*.354;

@@ -145,3 +145,42 @@ func refresh(dt:float):
 	shot(cycle,level,s.clock_text(),focus)
 	remaining=STEP[level]+maxf(remaining,-dt*.64)
 	cycle=(cycle+1)%3
+
+# Standbilder beim Öffnen der Warenannahme. Die Perspektiven teilen
+# die Spielwelt einschließlich Fahrer, Beleuchtung und Karosserieschäden.
+# Außerhalb dieser Abfrage wird kein zusätzliches Bild berechnet.
+var loading_views:Array[SubViewport]=[]
+
+func arrival():
+	if DisplayServer.get_name()=="headless":return
+	var truck=g.s.traffic.delivery.model
+	if not truck.visible:return
+	for i in 2:
+		if loading_views.size()<=i:
+			var view=SubViewport.new()
+			view.size=Vector2i(992,406) if i==0 else Vector2i(684,162)
+			# Die zwei Standbilder sind bereits doppelt so groß wie ihre
+			# Karten. Beim Verkleinern glätten, damit der erste Frame auch
+			# auf Intel-Grafik frei von hellen Dreieckskanten bleibt.
+			view.msaa_3d=Viewport.MSAA_DISABLED
+			view.handle_input_locally=false
+			view.gui_disable_input=true
+			view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			g.add_child(view)
+			var lens=Camera3D.new()
+			lens.cull_mask=1|4|8|128|2
+			lens.near=.038
+			lens.far=57.
+			view.add_child(lens)
+			lens.current=true
+			loading_views.append(view)
+		var capture=loading_views[i]
+		var eye=capture.get_camera_3d()
+		var basis:Transform3D=truck.global_transform
+		if i==0:
+			eye.fov=41.
+			eye.look_at_from_position(basis*Vector3(-4.354,1.482,-2.16),basis*Vector3(-.11,1.042,-.138))
+		else:
+			eye.fov=12.8
+			eye.look_at_from_position(basis*Vector3(.0,.572,-3.022),basis*Vector3(.0,.526,-2.299))
+		capture.render_target_update_mode=SubViewport.UPDATE_ONCE

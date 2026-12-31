@@ -46,6 +46,8 @@ func duck_walk(rate:float):
 	b.test_commands=true
 	b.commands=Vector2.ZERO
 	b.pos=Vector2(4.,20.87)
+	b.altitude=b.support(b.pos,.282)
+	var pavement=b.altitude
 	b.yaw=0.
 	b.pitch=0.
 	b.update_view(.0)
@@ -65,7 +67,7 @@ func duck_walk(rate:float):
 		lead=maxf(lead,(y-cur)*rate)
 		y=cur
 	check(clean and lead<2.94,label+"weiches Absenken")
-	check(absf(start-1.68)<.002 and absf(y-1.139)<.004 and b.grounded,label+"Fensterhöhe")
+	check(absf(start-pavement-1.68)<.002 and absf(y-pavement-1.139)<.004 and b.grounded,label+"Fensterhöhe")
 	var at=b.pos
 	b.commands=Vector2(1.,.0)
 	for j in roundi(rate*.36):b.step(1./rate)
@@ -81,7 +83,7 @@ func duck_walk(rate:float):
 	check(b.duck<.01 and not b.grounded and b.altitude>.26,label+"Sprung")
 	b.duck_held=false
 	for j in roundi(rate*1.1):b.step(1./rate)
-	check(b.grounded and b.duck<.001 and absf(b.camera.global_position.y-start)<.007,label+"Landung")
+	check(b.grounded and b.duck<.001 and absf(b.camera.global_position.y-b.support(b.pos,.282)-1.68)<.007,label+"Landung")
 
 func controller():
 	b.reset()
@@ -112,7 +114,7 @@ func eyes(id:int):
 	var suit=load("res://code/Darsteller.gd").new()
 	g.add_child(suit)
 	suit.create(k,id)
-	check(suit.get_bone_count()==21 and suit.get_bone_parent(19)==4,"Gelenkkette "+str(id))
+	check(suit.get_bone_count()==31 and suit.get_bone_parent(19)==4 and suit.get_bone_parent(30)==4,"Gelenkkette "+str(id))
 	var original=suit.get_bone_pose_position(19)
 	var right=suit.get_bone_pose_position(18)
 	suit.expression(1.,Vector2.ZERO)

@@ -13,6 +13,7 @@ uniform sampler2D nassbild:source_color,repeat_disable,filter_linear;
 #include "res://code/Spiegelort.gdshaderinc"
 varying vec3 world;
 #include "res://code/Wasserfilm.gdshaderinc"
+#include "res://code/Laternen.gdshaderinc"
 void vertex(){
  world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  spiegelpunkt=spiegele(vec3(world.x,-.018,world.z));
@@ -36,9 +37,10 @@ void fragment(){
  vec3 coat=COLOR.rgb*(.918+.472*(grain-.51)+.23*(mottle-.51));
  vec3 rgb=mix(nordfarbe(base),nordfarbe(coat),clamp(coverage,.0,1.))*shade;
  surface.rg=mix(surface.rg,vec2(.5),.214+.204*coverage);
- EMISSION=light*vec3(1.,.693,.318)*(.045+rgb*.478);
+ EMISSION=light*vec3(1.,.693,.318)*(.045+rgb*.478)*.167;
  float wet=0.;
  if(regen>.01)EMISSION+=wasserfilm(world-CAMERA_POSITION_WORLD,detail,plan.b,light,plan.r,rgb,surface,wet);
+ if(spaet>.001)EMISSION+=strassenlampe(world,CAMERA_POSITION_WORLD-world,rgb,surface.rg,detail,wet,plan.r)*spaet;
  ALBEDO=rgb;
  NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(surface.x-.5,.717,.5-surface.y));
  ROUGHNESS=clamp(.767-.074*coverage-.387*wet-.05*plan.b,.205,.94);

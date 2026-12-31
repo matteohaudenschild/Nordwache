@@ -79,20 +79,35 @@ func go():
 	axis(JOY_AXIS_TRIGGER_LEFT,.0)
 	press(JOY_BUTTON_DPAD_LEFT)
 	expect(g.kit.tool==0,"Funkgerät")
+	release_button(JOY_BUTTON_DPAD_LEFT)
 	b.pos=b.car_pos+Vector2(.0,1.42)
 	steps(2)
 	press(JOY_BUTTON_Y)
 	release_button(JOY_BUTTON_Y)
 	expect(b.driving,"Einsteigen")
+	expect(g.ui.car_keys()[2]==["Y","Abbrechen"],"Platzwechsel abbrechen")
+	expect(g.ui.controls("G-14 mit R. Mit G die Zufahrt öffnen.")=="G-14 mit LS. Mit Steuerkreuz rechts die Zufahrt öffnen.","Ausweis und Tasten trennen")
+	expect("RT" in g.ui.controls(g.ui.note) and "LT" in g.ui.controls(g.ui.note),"Hinweis auf Pedale")
+	expect(g.ui.instruction().contains("View") and not "F2" in g.ui.instruction(),"Zielführung über Controller")
 	axis(JOY_AXIS_TRIGGER_RIGHT,.424)
 	axis(JOY_AXIS_LEFT_X,.484)
-	steps(16)
+	var entry_ticks=0
+	var prev=b.car_pos
+	while b.boarding.waiting(b) and entry_ticks<60:
+		steps(1)
+		entry_ticks+=1
+	expect(entry_ticks>=28 and entry_ticks<52 and b.speed==.0 and b.car_pos.distance_to(prev)<.002,"Stehen bis zum Fahrersitz")
+	expect(b.boarding.stage>=.768 and b.pad.gas>.38 and b.pad.left.x>.47,"Pedaleingabe bleibt anliegend")
+	steps(1)
+	expect(b.motor.pedal>.031 and b.steer>.03,"Annahme im ersten freien Schritt")
+	steps(15)
 	expect(b.speed>.113 and b.speed<1. and b.steer>0. and b.steer<.5,"Analoge Pedale und Lenkung")
 	axis(JOY_AXIS_LEFT_X,0.)
 	axis(JOY_AXIS_TRIGGER_RIGHT,0.)
 	press(JOY_BUTTON_A)
 	steps(30)
 	expect(b.handbrake and absf(b.speed)<.11,"Handbremse")
+	expect(g.ui.car_keys()[2]==["Y","Aussteigen"],"Aussteigen im Stand")
 	release_button(JOY_BUTTON_A)
 	press(JOY_BUTTON_LEFT_SHOULDER)
 	steps(3)
@@ -101,10 +116,35 @@ func go():
 	expect(not b.cockpit,"Außenkamera")
 	press(JOY_BUTTON_X)
 	press(JOY_BUTTON_DPAD_LEFT)
-	expect(not g.navigator.show_map,"Funkdisplay")
+	steps(11)
+	expect(g.navigator.show_map and not g.s.traffic.active.finish.wing.folded,"Links noch offen")
+	release_button(JOY_BUTTON_DPAD_LEFT)
+	expect(not g.navigator.show_map,"Funkdisplay kurz")
+	press(JOY_BUTTON_DPAD_LEFT)
+	steps(45)
+	release_button(JOY_BUTTON_DPAD_LEFT)
+	expect(not g.navigator.show_map and g.s.traffic.active.finish.wing.folded,"Nur Spiegel einklappen")
+	press(JOY_BUTTON_DPAD_LEFT)
+	steps(37)
+	release_button(JOY_BUTTON_DPAD_LEFT)
+	expect(not g.navigator.show_map and not g.s.traffic.active.finish.wing.folded,"Nur Spiegel ausklappen")
 	axis(JOY_AXIS_TRIGGER_LEFT,.83)
 	steps(48)
 	expect(b.speed<-.5,"Rückwärtsfahrt")
+	b.speed=-1.
+	expect(g.ui.car_keys()[2]==["RT","Bremsen"] and "RT" in b.leave(),"Rückwärtsgang bremsen")
+	b.speed=2.
+	expect(g.ui.car_keys()[2]==["LT","Bremsen"] and "LT" in b.leave(),"Vorwärts bremsen")
+	b.pad.preferred=false
+	expect(g.ui.car_keys()[2]==["S","Bremsen"] and "S " in b.leave(),"Tastatur bremsen")
+	b.speed=-3.9
+	expect(g.ui.car_keys()[2]==["W","Bremsen"] and "W " in b.leave(),"Tastatur rückwärts bremsen")
+	b.speed=.0
+	b.motor.lateral=-.76
+	expect(not b.stopped() and "Aussteigen" not in g.ui.car_keys()[2],"Rutschen")
+	b.motor.lateral=.64
+	expect(b.stopped() and ["E","Aussteigen"] in g.ui.car_keys(),"Stillstand")
+	b.pad.preferred=true
 	g.input_device(14,false)
 	expect(b.pad.device==-1 and b.pad.brake==0. and not b.pad.preferred and g.display_mode=="pause","Controller getrennt")
 	print("Gamepad ",checks," Prüfungen, ",failures," Fehler")

@@ -6,6 +6,7 @@ uniform float spaet=0.;
 uniform float regen=0.;
 uniform bool glaetten=true;
 uniform bool direkt=false;
+uniform float lid=0.;
 uniform bool abdunkeln=true;
 float luma(vec3 x){return dot(x,vec3(.238,.674,.088));}
 // Die Richtung der stärksten Kante steuert die Glättung. Wenig
@@ -57,5 +58,10 @@ void fragment(){
    graded*=.831+.169*pow(mask,.462);
   }
   COLOR=vec4(graded,1.);
+ }
+ if(lid>.0001){
+  float radius=abs(uv.y-.493)+.247*(uv.x-.5)*(uv.x-.5);
+  float cover=smoothstep(.555-.758*lid,.776-.758*lid,radius);
+  COLOR.rgb=mix(COLOR.rgb,vec3(.014,.019,.022),cover);
  }
 }

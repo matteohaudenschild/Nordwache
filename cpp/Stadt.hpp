@@ -1,5 +1,6 @@
 #pragma once
 #include "Botschaft.hpp"
+#include "Laternen.hpp"
 void lamp(float x,float z,float a){
  V o{x,0,z},f=Z.yaw(a),h=X.yaw(a);
  tube(o,o+Y*6.09,.106,.064,iron,10,"stahl");
@@ -7,9 +8,9 @@ void lamp(float x,float z,float a){
  rod(o+Y*6,o+Y*6.22+f*1.41,.096,.109,steel,"stahl");
  cuboid(o+Y*6.22+f*1.531,h*.458,Y*.174,f*.978,iron,"stahl");
  cuboid(o+Y*6.13+f*1.55,h*.396,Y*.047,f*.806,0xffedc4,"licht");
- block(x,z,.21,.21);spot(x,z,1.3,1.15,.84);
+ roundBlock(x,z,.141,6.21);spot(x,z,1.3,1.15,.84);
  model("laternen");
- panel(o+Y*.037+f*2.7,h*11.7,-f*11.,C(.98,.68,.32,.217),"lichtkegel");
+ Laternen::add(o+Y*6.13+f*1.55);
  V head=o+Y*6.082+f*1.57;
  panel(head,X*1.4,Y*1.4,C(.97,.73,.45,.16),"schein");
  panel(head,Z*1.4,Y*1.4,C(.97,.73,.45,.16),"schein");
@@ -63,7 +64,7 @@ void roadsign(float x,float z,float a,Schild kind){
   cuboid(p-f*.028,h*.152,Y*.029,f*.009,0x747e83,"stahl");
   tube(p-f*.073-Y*.014,p-f*.073+Y*.014,.043,.043,edge,14,"stahl");
  }
- block(x,z,.14,.14);spot(x,z,.61,.61);
+ roundBlock(x,z,.067,3.286);spot(x,z,.61,.61);
 }
 void streets(){
  model("strasse");
@@ -108,9 +109,10 @@ void streets(){
    place("gitter",{x,.003,z});
   }
  }
- for(float x:{-19.64f,-5.7f,9.78f,24.45f}){
-  lamp(x,27.32,pi);lamp(x,-39.62,0);
- }
+ // Lichtmasten zwischen die Baumkronen setzen. Die Lichtkarte
+ // verwendet die verschobenen Leuchten und ihre Aufstandspunkte.
+ for(float x:{-16.35f,-5.32f,3.37f,24.45f})lamp(x,27.32,pi);
+ for(float x:{-16.35f,-2.87f,5.21f,24.45f})lamp(x,-39.62,0);
  for(float x:{-23.8f,-12.1f,23.1f})lamp(x,14.82,0);
  for(float z:{-23.f,-8.f,6.37f}){
   lamp(-26.58,z,-pi*.5f);lamp(26.58,z,pi*.5f);

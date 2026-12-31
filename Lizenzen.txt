@@ -1,4 +1,4 @@
-Sicherheit Nord Simulator 3.2.0   /   Bildmaterial, Modelle, Ton und Software
+Sicherheit Nord Simulator 3.3.0   /   Bildmaterial, Modelle, Ton und Software
 
 Spielwelt und Referenzen
 
@@ -55,6 +55,9 @@ https://polyhaven.com/a/leafy_grass
 Leather White   /   Rob Tuytel
 https://polyhaven.com/a/leather_white
 
+Marble 01   /   Rob Tuytel
+https://polyhaven.com/a/marble_01
+
 Modern Evening Street   /   Grzegorz Wronkowski
 https://polyhaven.com/a/modern_evening_street
 
@@ -67,10 +70,18 @@ https://polyhaven.com/a/white_plaster_02
 Wood Table 001   /   Dimitrios Savva, Rico Cilliers
 https://polyhaven.com/a/wood_table_001
 
+ambientCG, CC0 1.0
+https://docs.ambientcg.com/license/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Marble 001 und Marble 006 für Boden, Wand und Empfangstresen
+https://ambientcg.com/view?id=Marble001
+https://ambientcg.com/view?id=Marble006
+
 Spielfiguren
 
 MakeHuman Community, CC0 1.0. Verwendet wurden aufeinander angepasste
-Körperformen, Kleidung, Haare, Augen und Texturen aus den offiziellen
+Körperformen, Kleidung, Haare, Augen, Wimpern und Texturen aus den offiziellen
 System Assets sowie Skelett und Gewichtungen des Game-Engine-Rigs.
 Die Spielmodelle wurden für die Darstellung in drei Detailstufen vorbereitet.
 
@@ -159,9 +170,10 @@ Ton
 
 Stadtatmosphäre, Regen, Regen auf dem Fahrzeugdach, Leerlauf, Motor unter
 Last, Abrollgeräusch, Scheibenwischer, Schritte auf trockenen und nassen Pflastersteinen,
-Blechkontakt und Schleifen wurden mit Sound für das
-Spiel erzeugt und für die Wiedergabe im Spiel bearbeitet. Die übrigen
-Spieleffekte entstehen in den lokalen C++-Programmen.
+Blechkontakt, Schleifen, Türgriff, Türschloss und ABS-Ventile wurden
+mit Sound erzeugt und für das Spiel bearbeitet. Die übrigen Spieleffekte,
+darunter das Spritzwasser pro Fahrzeugseite, entstehen in den lokalen
+C++-Programmen.
 
 
 Fahrverhalten und Oberflächendetails
@@ -169,8 +181,8 @@ Fahrverhalten und Oberflächendetails
 Godot Easy Vehicle Physics
 https://github.com/DAShoe1/Godot-Easy-Vehicle-Physics
 Stand c392257f54f6ca537dc10bc5badad0c060f18982
-Anpassungen für die Lenkhilfe, Übersetzung, Dämpfung und den
-Luftwiderstand im eigenen Fahrmodell.
+Anpassungen für Lenkhilfe, Übersetzung, Dämpfung, Bremsmoment,
+Radschlupf und Luftwiderstand im eigenen Fahrmodell.
 
 MIT License
 

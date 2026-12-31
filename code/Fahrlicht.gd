@@ -1,4 +1,5 @@
 extends MeshInstance3D
+const CONTACT=preload("res://code/Kontakt.gd")
 
 # Zwei getrennte Lichtflächen, deren Höhe nicht mit der Federung schwankt.
 # Glanz und Streulicht werden nur in den beiden Lichtkegeln berechnet.
@@ -15,17 +16,21 @@ var own:=false
 
 static func cones()->ArrayMesh:
 	if patch:return patch
+	# Zwei geschlossene, sich nach außen verbreiternde Körper. Die
+	# Unterseite darf bei sehr flachem Blickwinkel nie doppelt aufhellen.
 	var mesh_data=[]
 	mesh_data.resize(Mesh.ARRAY_MAX)
 	var vertices=PackedVector3Array()
-	for sign_z in [-1.,1.]:
-		var extent=19. if sign_z<0. else 12.
-		var width=5.56 if sign_z<0. else 3.92
-		var left=Vector3(-1.75,0.,sign_z*1.72)
-		var right=Vector3(1.75,0.,sign_z*1.72)
-		var a=Vector3(-width,0.,sign_z*extent)
-		var b=Vector3(width,0.,sign_z*extent)
-		vertices.append_array([left,right,b,b,a,left])
+	var q=BoxMesh.new().surface_get_arrays(0)
+	var corners:PackedVector3Array=q[Mesh.ARRAY_VERTEX]
+	var indices:PackedInt32Array=q[Mesh.ARRAY_INDEX]
+	for side in [-1.,1.]:
+		var extent=19. if side<.0 else 12.
+		var width=5.56 if side<.0 else 3.92
+		for i in indices:
+			var p=corners[i]
+			var a=.5+p.z*side
+			vertices.push_back(Vector3(p.x*2.*lerpf(1.75,width,a),p.y*.243,side*lerpf(1.72,extent,a)))
 	mesh_data[Mesh.ARRAY_VERTEX]=vertices
 	patch=ArrayMesh.new()
 	patch.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,mesh_data)
@@ -36,11 +41,11 @@ func build(k,parent,id:String,driver:=false):
 	name="Fahrlicht"
 	visible=false
 	cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	layers=1
+	layers=1025 if own else 1
 	extra_cull_margin=.935
 	mesh=cones()
 	mat.shader=SURFACE
-	mat.render_priority=-2
+	mat.render_priority=-120
 	mat.set_shader_parameter("patina",k.patina)
 	mat.set_shader_parameter("eigen",own)
 	material_override=mat
@@ -53,6 +58,16 @@ func fit(k,id:String):
 	var lens:Vector3=k.flotte.OPTIK[key]
 	mat.set_shader_parameter("vorne",Vector3(lens.x,lens.y,-lens.z))
 	mat.set_shader_parameter("hinten",REAR[key])
+
+var power:=Vector4.ONE
+func condition(k,halos:MeshInstance3D,value:Vector4):
+	if power==value:return
+	power=value
+	mat.set_shader_parameter("zustand",value)
+	if not halos.material_override:
+		halos.material_override=k.flotte.lens.duplicate()
+		k.flotte.individual.append(halos.material_override)
+	halos.material_override.set_shader_parameter("intakt",Vector2(value.x,value.y))
 
 func shine(k,light:bool,braking:bool,reverse:bool):
 	var wet=1. if k.wetter.regen else 0.
@@ -93,6 +108,14 @@ static func ray(o:Vector2,v:Vector2,half:Vector2,maximum:float)->float:
 		x2=minf(x2,s+r)
 	return x1 if x1<=x2 else maximum
 
+static func round_cut(space:Vector3,o:Vector2,v:Vector2,radius:float)->Vector3:
+	var d=Vector2(-v.y,v.x)
+	for i in 3:
+		var s=float(i-1)
+		var dist=CONTACT.circle_range(o+d*(s*.438),v+d*(s*.1),radius,1.62,space[i])
+		space[i]=minf(space[i],dist)
+	return space
+
 static func cut(space:Vector3,o:Vector2,v:Vector2,size:Vector2)->Vector3:
 	var d=Vector2(-v.y,v.x)
 	return Vector3(ray(o-d*.438,v-d*.1,size,space.x),
@@ -132,7 +155,9 @@ func limit(t,c,p:Vector2,axis:Vector2):
 				var box:Rect2=b.obstacles[id]
 				if box.size.length_squared()<.468:continue
 				if box.end.x<lo.x or box.end.y<lo.y or box.position.x>hi.x or box.position.y>hi.y:continue
-				space=cut(space,p-box.get_center(),axis,box.size*.5)
+				var radius:float=t.k.circles.get(box,.0)
+				if radius>.0:space=round_cut(space,p-box.get_center(),axis,radius)
+				else:space=cut(space,p-box.get_center(),axis,box.size*.5)
 	if reach.distance_squared_to(space)<.0004:return
 	reach=space
 	mat.set_shader_parameter("frei",reach)

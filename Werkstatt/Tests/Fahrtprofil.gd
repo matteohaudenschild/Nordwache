@@ -59,6 +59,12 @@ func road(phase:String,n:int,mode:int):
 	logline("%s %.1f fps · %.1f ms Median · p95 %.1f p99 %.1f Max %.1f · %d Zeichenaufrufe · %d Tsd. Dreiecke"%[phase,n*1e6/(prev-start),r[n/2],r[int(n*.95)],r[int(n*.99)],r[-1],frames[n/2],hist[n/2]])
 	b.commands=Vector2.ZERO
 func go():
+	# Das Betriebssystem darf das Fenster schmaler als die Sollauflösung
+	# machen. Für den Vergleich bleibt die Zahl gerenderter Pixel konstant.
+	if not args.has("fenster"):
+		root.content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
+		root.content_scale_size=Vector2i(1152,648)
+		root.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
 	var boot=Time.get_ticks_msec()
 	g=load("res://code/Spiel.gd").new()
 	g.test_only=true
@@ -76,7 +82,7 @@ func go():
 	logline("Grafikstufe ",g.quality," · VSync ",DisplayServer.window_get_vsync_mode())
 	if Engine.max_fps!=60:Engine.max_fps=60
 	g.performance.enabled=false
-	logline("Start ",Time.get_ticks_msec()-boot," ms / ",DisplayServer.window_get_size())
+	logline("Start ",Time.get_ticks_msec()-boot," ms / ",DisplayServer.window_get_size()," Kamera ",g.raster.size," Ausgabe ", root.get_texture().get_size())
 	var n=42 if args.has("kurz") else 354
 	previous=Time.get_ticks_usec()
 	await road("Hauptmenü",46,0)
@@ -115,6 +121,24 @@ func go():
 	g.start(true)
 	b.pos=Vector2(33.,22.)
 	await road("Kreuzung",n,4)
+	g.start(true)
+	b.car_pos=Vector2(-12.4,19.28)
+	b.car_angle=-PI*.5
+	b.enter()
+	b.cockpit=true
+	b.update_visuals()
+	b.update_view(.016)
+	await road("Regenfahrt innen",n,2)
+	b.car_pos=Vector2(35.4,73.94)
+	b.car_angle=PI
+	b.chase_angle=PI
+	g.key_press(KEY_C)
+	await road("Regenfahrt außen",n,3)
+	logline("Ende Kamera ",g.raster.size," Ausgabe ",root.get_texture().get_size())
+	if not args.has("fenster") and (g.raster.size!=Vector2i(1152,648) or root.get_texture().get_size()!=Vector2(1152,648)):
+		push_error("Auflösung im Fahrtprofil abweichend")
+		quit(3)
+		return
 	result.sort()
 	logline("GESAMT %d Bilder · p99 %.2f ms · Spitze %.2f ms · über 52 ms %d"%[result.size(),result[int(result.size()*.99)],result[-1],spikes.size()])
 	for i in mini(32,spikes.size()):logline("Verzögerung ",spikes[i])

@@ -7,10 +7,13 @@ uniform float anzeige=0.;
 uniform float stufe=1.;
 uniform float spaet=0.;
 uniform bool bord=false;
+uniform bool ruhezustand=false;
 uniform bool licht=false;
+uniform bool asr=false;
+uniform bool reifen=false;
 uniform bool navigation=false;
 uniform int modell=0;
-uniform sampler2D gaenge:source_color,repeat_disable,filter_linear_mipmap;
+uniform sampler2D gaenge:repeat_disable,filter_linear_mipmap;
 uniform vec2 messwerte=vec2(0.);
 uniform bool vorne=false;
 uniform sampler2D karte:source_color,repeat_disable,filter_linear;
@@ -30,6 +33,9 @@ vec3 reverse_camera(vec2 uv){
  // Der Ausschnitt der Rückfahrkamera blickt tiefer als der der Spiegel.
  vec2 tex=vec2(.5+(.5-uv.x)*.696,.265+uv.y*.735);
  vec3 picture=texture(rueckbild,tex).rgb;
+ // Belichtungsautomatik mit sanfter Schulter für Gegenlicht.
+ vec3 gain=vec3(1.11)+vec3(1.58,1.67,1.71)*spaet;
+ picture=picture*gain/(1.+picture*(gain-1.));
  vec2 ray=(1.-2.*tex)*vec2(1.54827,.884725);
  float f=1.24/max(.08,.366273-.930508*ray.y);
  float x=f*ray.x;
@@ -56,24 +62,46 @@ vec3 reverse_camera(vec2 uv){
  return picture;
 }
 float digit(vec2 p,int d){
- int bits=63;
- if(d==1)bits=6;
- if(d==2)bits=91;
- if(d==3)bits=79;
- if(d==4)bits=102;
- if(d==5)bits=109;
- if(d==6)bits=125;
- if(d==7)bits=7;
- if(d==8)bits=127;
- if(d==9)bits=111;
- float x=abs(p.x),y=abs(p.y);
- float h=max(x-.225,min(abs(p.y),abs(y-.495))-.063);
- float v=max(abs(x-.255)-.061,abs(y-.25)-.215);
- int ih=p.y<-.265?1:(p.y>.265?8:64);
- int iv=p.x>0.?(p.y<0.?2:4):(p.y<0.?32:16);
- float a=min((ih&bits)>0?h:1.,(iv&bits)>0?v:1.);
- float aa=.044+min(.12,.37*fwidth(p.y));
- return 1.-smoothstep(.0,aa,a);
+ // Ein Feld ist 128 × 240 Texel groß. Ableitungen vor dem Begrenzen
+ // bilden, damit die Ziffernkanten bei kleinen Instrumenten ruhig bleiben.
+ vec2 q=p*vec2(151.,155.);
+ vec2 dUV=q/vec2(1280.,384.);
+ vec2 at=(vec2((float(d)+.5)*128.,210.)+clamp(q,vec2(-62.,-101.),vec2(62.,101.)))/vec2(1280.,384.);
+ float ink=textureGrad(gaenge,at,dFdx(dUV),dFdy(dUV)).r;
+ return ink*step(abs(q.x),62.)*step(abs(q.y),101.);
+}
+// Abblendlicht mit schrägen Strichen neben der Leuchtfläche.
+float abblend(vec2 p){
+ float aa=clamp(.65*fwidth(p.x),.02,.224);
+ float glass=max(length((p-vec2(.093,0.))*vec2(1.,1.12))-.789,.046-p.x);
+ float border=abs(glass)-.087;
+ float band=p.y+p.x*.44+.23;
+ float ray=max(abs(p.x+.515)-.34,min(abs(band),abs(abs(band)-.423))-.083);
+ return 1.-smoothstep(-aa,aa,min(ray,border));
+}
+// Gelbe Kontrollleuchte nur bei tatsächlichem Eingriff der Regelung.
+float traktion(vec2 p){
+ float aa=clamp(.65*fwidth(p.x),.021,.214);
+ p.x=abs(p.x);
+ float shell=max(p.x-.771,abs(p.y+.198)-.216);
+ float glass=max(p.x-.573-(p.y+.449)*.541,abs(p.y+.53)-.186);
+ float hole=max(p.x-.417-(p.y+.505)*.541,abs(p.y+.541)-.089);
+ float body=min(shell,max(glass,-hole));
+ float tyre=max(abs(p.x-.544)-.138,abs(p.y-.034)-.149);
+ body=min(body,tyre);
+ float wave=p.y-.298;
+ float trace=abs(p.x-.514-.128*sin(wave*10.63))-.079;
+ float trail=max(trace,abs(p.y-.554)-.264);
+ return 1.-smoothstep(-aa,aa,min(trail,body));
+}
+float druck(vec2 p){
+ float aa=clamp(.65*fwidth(p.x),.02,.224);
+ p.x=abs(p.x);
+ float shell=max(abs(p.x-.761+.47*p.y*p.y)-.102,abs(p.y)-.73);
+ float sole=max(abs(p.y-.611)-.103,p.x-.608);
+ float marks=max(abs(p.y-.792)-.095,max(p.x-.694,abs(fract(p.x*3.1+.5)-.5)-.259));
+ float alert=min(max(p.x-.122,abs(p.y+.265)-.389),length(p-vec2(.0,.286))-.137);
+ return 1.-smoothstep(-aa,aa,min(min(sole,marks),min(shell,alert)));
 }
 void fragment(){
  vec2 atlas=(clamp(UV,vec2(.007),vec2(.993))+vec2(float(modell%2),float(modell/2)))/vec2(2.,3.);
@@ -91,18 +119,36 @@ void fragment(){
   float on=smoothstep(-.03,.0,a)*(1.-smoothstep(limit*4.19,limit*4.19+.04,a));
   vec3 color=right?vec3(.25,.76,1.):mix(vec3(.32,1.,.823),vec3(1.,.295,.156),smoothstep(2.6,3.8,a));
   pix+=ring*on*nordfarbe(color);
+ }else if(!bord && !ruhezustand){
+  bool right=UV.x>.5;
+  vec2 dial=UV*vec2(1536.,576.)-vec2(right?1245.:291.,288.)-vec2(3.2,8.4);
+  float a=-2.095+4.19*(right?messwerte.y/200.:messwerte.x/8000.);
+  vec2 axis=vec2(sin(a),-cos(a));
+  float u=dot(dial,axis);
+  float w=15.-clamp(u*.038,0.,10.);
+  float shadow=max(abs(dot(dial,vec2(axis.y,-axis.x)))-w,abs(u-85.)-148.);
+  shadow=min(shadow,length(dial)-42.);
+  pix*=.56+.44*smoothstep(-5.,11.,shadow);
  }
- if(!bord && abs(UV.x-.5)<.104){
-  vec2 p=(UV-vec2(.5,.475))*vec2(11.45,4.58);
-  int d=int(tempo+.5);
+ if(!bord && abs(UV.x-.5)<.112){
+  vec2 p=(UV-vec2(.5,.466))*vec2(11.45,4.58);
+  int d=int(clamp(tempo+.5,0.,999.));
   float mask;
   if(d<10)mask=digit(p,d);
-  else if(d<100)mask=max(digit(p+vec2(.403,0.),d/10),digit(p-vec2(.403,0.),d%10));
-  else mask=max(max(digit(p+vec2(.73,0.),d/100),digit(p,d/10%10)),digit(p-vec2(.73,0.),d%10));
+  else if(d<100){
+   float advance=(d/10==1 && d%10==1)?.267:.361;
+   mask=max(digit(p+vec2(advance,0.),d/10),digit(p-vec2(advance,0.),d%10));
+  }else{
+   float advance=d/10%10==1?.572:.687;
+   mask=max(max(digit(p+vec2(advance,0.),d/100),digit(p,d/10%10)),digit(p-vec2(advance,0.),d%10));
+  }
   vec2 tag=(UV-vec2(.5,.255))*vec2(12.,7.14)+.5;
   vec2 glyph=clamp(tag,.024,.976);
   glyph.x=(1.+clamp(stufe,-1.,6.)+glyph.x)*.125;
-  float gear=texture(gaenge,glyph).r;
+  glyph.y=(glyph.y*100.+(stufe==1.?-7.5:1.))/384.;
+  vec2 size_uv=tag*vec2(.125,100./384.);
+  float gear=textureGrad(gaenge,glyph,dFdx(size_uv),dFdy(size_uv)).r;
+  gear*=step(abs(tag.x-.5),.5)*step(abs(tag.y-.5),.5);
   vec3 accent=modell==1?vec3(1.,.48,.325):(modell==4?vec3(1.,.742,.34):vec3(.26,.901,.896));
   pix+=vec3(.922,1.,1.)*mask+gear*nordfarbe(accent);
   if(modell>0 && abs(UV.y-.099)<.022 && abs(UV.x-.5)<.061){
@@ -110,7 +156,19 @@ void fragment(){
    if(fract(segment)<.805 && segment>=0. && floor(segment)*875.<messwerte.x)
     pix+=nordfarbe(accent)*.857;
   }
-  if(licht)pix+=nordfarbe(vec3(.263,.902,.551))*(1.-smoothstep(.062,.15,length(p-vec2(-.81,.84))));
+  if(licht){
+   vec2 q=(UV-vec2(.428,.656))*vec2(32.,12.);
+   pix+=nordfarbe(vec3(.263,.969,.503))*abblend(q);
+  }
+ }
+ if(!bord && asr){
+  vec2 q=(UV-vec2(.572,.656))*vec2(32.,12.);
+  float on=traktion(q);
+  pix=mix(pix,nordfarbe(vec3(1.,.689,.071))*1.36,on);
+ }
+ if(!bord && reifen){
+  vec2 q=(UV-vec2(.589,.103))*vec2(42.,15.75);
+  pix=mix(pix,nordfarbe(vec3(1.,.704,.113))*1.28,druck(q));
  }
  if(!bord && anzeige!=0. && ((UV.x-.5)*anzeige>0. || anzeige==2.)){
   vec2 q=vec2(abs(UV.x-.5)-.08,UV.y-.21)*vec2(38.,13.);
@@ -132,6 +190,7 @@ void fragment(){
   vec3 shade=nordfarbe(sensor(gap*1.76));
   pix=nordfarbe(vec3(.021,.047,.064))+on*fill*shade*(.156+.84*step(3.-floor(strength*3.93),band));
  }
+ if(ruhezustand)pix=bord?nordfarbe(vec3(.067,.093,.117)):texture(bild,atlas).rgb*.217;
  vec3 e=normalize(VIEW);
  float reflection=smoothstep(.21,.64,reflect(-e,NORMAL).x);
  ALBEDO=mix(pix*(bord?.893:1.074),pix*.86,spaet)+nordfarbe(vec3(.038,.062,.093))*(.16+.39*reflection);

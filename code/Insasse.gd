@@ -1,12 +1,11 @@
 extends Node3D
 # Dieselben Figuren und Gelenke wie im Fußgängerverkehr, aber in Sitzhaltung.
 const KLEIDUNG=preload("res://code/Darsteller.gd")
-const SEATS={
-	"dienst":Vector3(-.368,.537,.204),"0":Vector3(-.368,.537,.204),
-	"1":Vector3(-.365,.539,.155),"2":Vector3(-.37,.527,.251),
-	"3":Vector3(-.373,.657,.215),"4":Vector3(-.485,.818,-.876)}
+const HARNESS=preload("res://code/Gurt.gd")
+const SEATS=HARNESS.SEATS
 const RIM=preload("res://code/Lenksaeule.gd")
 const COLUMN=RIM.COLUMN
+var steering_ratio:float=RIM.RATIOS.dienst
 var passenger:=false
 var column:Array=[]
 var suit
@@ -120,10 +119,11 @@ var world
 var last_light:=-1
 var previous_speed:=INF
 var inertia:=Vector2.ZERO
-var sway_rate:=Vector2.ZERO
+var harness=HARNESS.new()
+var startled:=.0
 static var cabin_materials={}
 var signed_id:=0
-func create(k,nr:int,owned:=false,rider:=false):
+func create(k,nr:int,owned:=false,rider:=false,variation:=0):
 	passenger=rider
 	player=owned
 	world=k
@@ -134,7 +134,7 @@ func create(k,nr:int,owned:=false,rider:=false):
 	belt.layers=2|128
 	belt.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	belt.visibility_range_end=16.
-	suit.create(k,nr)
+	suit.create(k,nr,variation)
 	belt.skin=suit.actor.skin
 	belt.skeleton=NodePath("..")
 	if suit.badge and nr!=0:suit.badge.visible=false
@@ -150,10 +150,10 @@ func cabin_light():
 	if light==last_light:return
 	last_light=light
 	var m=suit.actor.mesh
-	for i in [0,1,4]:
+	for i in [0,1,3,4]:
 		if i>=m.get_surface_count():continue
-		var base=m.surface_get_material(i)
-		var key=Vector2i(signed_id*10+i,light)
+		var base=suit.look_material(i)
+		var key=Vector3i(signed_id*10+i,light,suit.style if i in [1,3] else 0)
 		if not cabin_materials.has(key):
 			var material=base.duplicate()
 			if material is ShaderMaterial:
@@ -166,15 +166,17 @@ func cabin_light():
 			cabin_materials[key]=material
 		suit.actor.set_surface_override_material(i,cabin_materials[key])
 
+func tug(change:Vector2,spin:float):
+	harness.tug(seat,change,spin)
+	previous_speed=INF
+	interval=.0
+
 func brace(dt:float,speed:float,across:float):
-	if is_finite(previous_speed) and dt>.00001:
-		var accel=clampf((previous_speed-speed)/(9.81*dt),-1.,1.)
-		var target=Vector2(accel*.119,clampf(across,-1.,1.)*.106)
-		# Federndes Nachgeben des Oberkörpers, der Beckengurt hält den Sitzpunkt.
-		var step=minf(dt,1./60.)
-		sway_rate+=((target-inertia)*202.-sway_rate*20.8)*step
-		inertia+=sway_rate*step
+	var brake=(previous_speed-speed)/(9.81*dt) if is_finite(previous_speed) and dt>.00001 else .0
+	harness.follow(dt,brake,across)
 	previous_speed=speed
+	inertia=harness.tilt
+	startled=harness.alert
 
 func place(key:String):
 	attention=Vector2.ZERO
@@ -183,14 +185,17 @@ func place(key:String):
 	gaze_step=.0
 	previous_speed=INF
 	inertia=Vector2.ZERO
-	sway_rate=Vector2.ZERO
+	harness.reset()
+	startled=.0
 	seat=SEATS[key]
 	column=COLUMN[key]
+	steering_ratio=RIM.RATIOS[key]
 	if passenger:seat.x=-seat.x
 	var height=.943 if key=="4" or key=="3" else .909
 	if signed_id%2==1:height*=.963
 	suit.scale=Vector3.ONE*height
 	suit.position=seat-Vector3.UP*height*suit.heights[0].y
+	preload("res://code/Fussraum.gd").place(self,key)
 	belt.mesh=strap(1. if passenger else -1.,key)
 	pose(0.)
 func reset():
@@ -201,7 +206,8 @@ func reset():
 	vitality=100.
 	previous_speed=INF
 	inertia=Vector2.ZERO
-	sway_rate=Vector2.ZERO
+	harness.reset()
+	startled=.0
 	recoil=0.
 	dead=false
 	down=0.
@@ -213,8 +219,11 @@ func harm(lost:int,_from:Vector3,_player):
 	recoil=1.
 	dead=vitality<=0.
 	interval=0.
-func tick(dt:float,d:float,heading:float,speed:=0.,across:=0.):
-	brace(dt,speed,across)
+func tick(dt:float,d:float,heading:float,speed:=0.,across:=0.,driven=null):
+	if driven==null:brace(dt,speed,across)
+	else:
+		inertia=driven.tilt
+		startled=driven.alert
 	interval-=dt
 	phase+=dt
 	gaze_step+=dt
@@ -232,13 +241,17 @@ func tick(dt:float,d:float,heading:float,speed:=0.,across:=0.):
 	pose(heading)
 func grip(side:float,heading:float)->Vector3:
 	var z:float=column[2]
-	var turn=-heading*RIM.GEAR
+	var turn=-heading*steering_ratio
 	var angle:=.147+side*RIM.hold(turn,side)
 	var wheel_axis=Vector3(0.,sqrt(1.-z*z),-z)
 	return column[0]+(Vector3.RIGHT*side*cos(angle)+wheel_axis*sin(angle))*column[1]
 
 func palm_offset(side:float)->Vector3:
-	# Handflächenmitte relativ zur Handwurzel in der ungedrehten Bindepose.
+	# Ruhender Handballen des Beifahrers und Kranzmitte zwischen den
+	# gebeugten Fingern des Fahrers, jeweils im Raum der Bindepose.
+	if not passenger:
+		var d=suit.GRIP.profiles[signed_id][0 if side>.0 else 1]
+		return (d[1]*.099+d[3]*.026)*d[5]
 	return Vector3(-side*.037,-.079,.084 if signed_id%2==1 else .094)
 
 func reach(j:int,side:float,target:Vector3,knuckles:Vector3):
@@ -251,6 +264,21 @@ func reach(j:int,side:float,target:Vector3,knuckles:Vector3):
 	var lower:Vector3=suit.get_bone_rest(j+2).origin
 	var finger:=palm_offset(side)
 	var axis:Vector3=(inv.basis*knuckles).normalized()
+	var oriented=Quaternion.IDENTITY
+	var release=smoothstep(.0,.68,down)
+	if not passenger and release<1.:
+		# Die Finger zeigen zum Armaturenbrett, die Handfläche zur Nabe.
+		# Quer dazu verläuft die Tangente des gekippten Lenkrads.
+		var d=suit.GRIP.profiles[signed_id][0 if j==5 else 1]
+		var f:Vector3=d[1]
+		var n:Vector3=d[3]
+		var z:float=column[2]
+		var forward=-(inv.basis*Vector3(0.,z,sqrt(1.-z*z))).normalized()
+		var radial:Vector3=inv.basis*(column[0]-target)
+		radial=(radial-forward*radial.dot(forward)).normalized()
+		var dst=Basis(forward,radial,forward.cross(radial))
+		oriented=(dst*Basis(f,n,f.cross(n)).transposed()).orthonormalized().get_rotation_quaternion()
+		axis=(oriented*finger.normalized()).slerp(axis,release)
 	var wrist:Vector3=inv*target-axis*finger.length()
 	var v=wrist-shoulder
 	var a=upper.length()
@@ -258,12 +286,13 @@ func reach(j:int,side:float,target:Vector3,knuckles:Vector3):
 	var length=clampf(v.length(),absf(a-b)+.006,a+b-.002)
 	var dir=v.normalized()
 	var along=(a*a+length*length-b*b)/(2.*length)
-	var pole=Vector3(-side*.493,-1.,-.15)
+	var pole=Vector3(-side*(.133 if side*seat.x>.0 else .493),-1.,-.15)
 	var outward=(pole-dir*dir.dot(pole)).normalized()
 	var elbow=dir*along+outward*sqrt(maxf(.0,a*a-along*along))
 	var arm=Quaternion(upper.normalized(),elbow.normalized())
 	var forearm=Quaternion(arm*lower.normalized(),(dir*length-elbow).normalized())*arm
 	var hand=Quaternion(forearm*finger.normalized(),axis)*forearm
+	if not passenger:hand=oriented.slerp(hand,release)
 	suit.set_bone_pose_rotation(j,base.basis.get_rotation_quaternion().inverse()*arm)
 	suit.set_bone_pose_rotation(j+1,arm.inverse()*forearm)
 	suit.set_bone_pose_rotation(j+2,forearm.inverse()*hand)
@@ -285,7 +314,8 @@ func pose(heading:float):
 	if not dead and acknowledge>.0:
 		nod=sin(PI*smoothstep(.43,1.08,acknowledge))-.39*sin(PI*smoothstep(1.08,1.58,acknowledge))
 	suit.rotate_joint(4,tilt+.156*nod,yaw,.084*recoil-.18*fall-.165*shift.y)
-	suit.glance(phase,Vector2(turn.x*.182+.083*heading,turn.y*.298-.029),recoil,fall,attention.length())
+	suit.mood=suit.MOUTH.expression(phase,signed_id,attentive,.51*maxf(.0,nod),startled,recoil,fall)
+	suit.glance(phase,Vector2(turn.x*.182+.083*heading,turn.y*.298-.029),maxf(recoil,smoothstep(.772,1.,startled)*.84),fall,attention.length())
 	for i in 2:
 		var j=5+i*6
 		var s=float(i*2-1)
@@ -295,10 +325,9 @@ func pose(heading:float):
 		var bend=Vector3(-.35*side,-.41,-.906) if passenger else Vector3(-.156*side,.311,-.938)
 		if passenger:aim.y+=.008*sin(phase+2.6*side)
 		aim=aim.lerp(knee+Vector3(side*.075,-.046,.125),fall)
+		var close=.265 if passenger else (.775 if signed_id%2==1 else .849)
+		suit.GRIP.set_curl(suit,i,lerpf(close,.296,fall),.349 if passenger else .56,.0 if passenger else .388*(1.-fall))
 		reach(j,side,aim,bend.lerp(Vector3(0.,-.775,-.686),fall))
-		suit.rotate_joint(j+3,-1.57,0.,s*-.062)
-		suit.rotate_joint(j+4,1.151,0.,.0)
-		suit.rotate_joint(j+5,.31,.05*s,.0)
 func impact(a:Vector3,z:Vector3,_sweep:float):
 	if dead or player or not is_visible_in_tree() or not suit:return null
 	var root=suit.global_transform

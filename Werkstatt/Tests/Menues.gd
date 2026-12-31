@@ -105,6 +105,14 @@ func go():
 	select_tab("vsync+",true)
 	expect(g.show_fps and g.vsync,"Bildrate anzeigen")
 	click("steering+")
+	expect(g.b.pad.rumble==1,"Vibration dezent")
+	click("rumble-")
+	expect(g.b.pad.rumble==0,"Vibration aus")
+	click("rumble-")
+	expect(g.b.pad.rumble==2,"Vibration normal")
+	click("rumble+")
+	click("rumble+")
+	expect(g.b.pad.rumble==1,"Vibration wieder dezent")
 	expect(b.steer_speed==105,"Lenkung ändern")
 	click("invert+")
 	var p=b.pitch
@@ -199,7 +207,7 @@ func regenbilder():
 
 func tonspuren():
 	var f=g.sound
-	expect(f.loops.size()==10,"Zahl der Dauerspuren")
+	expect(f.loops.size()==12 and f.spray.size()==2 and f.spray[0]!=f.spray[1],"Zehn Dauerspuren und zwei Seiten für Spritzwasser")
 	if AudioServer.get_driver_name()=="Dummy" and Engine.get_write_movie_path().is_empty():
 		expect(f.quiet and not g.s.traffic.audible,"Stummer Testmodus")
 	expect(f.loops.all(func(t):return not t.playing),"Stille Spuren inaktiv")

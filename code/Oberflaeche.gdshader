@@ -10,6 +10,7 @@ uniform float rauheit = .9;
 uniform float masse = 0.;
 uniform float korn = 0.;
 uniform sampler2D licht : repeat_disable, filter_linear_mipmap;
+uniform sampler2D auslagen : repeat_disable, filter_linear_mipmap;
 uniform float strasse=0.;
 uniform float spaet=0.;
 uniform bool lokal=false;
@@ -28,6 +29,7 @@ void vertex(){
  auf=clamp((MODEL_NORMAL_MATRIX*NORMAL).y,0.,1.);
 }
 #include "res://code/Wasserfilm.gdshaderinc"
+#include "res://code/Laternen.gdshaderinc"
 void fragment(){
  vec3 grund=texture(farbe,UV).rgb;
  vec3 kan=texture(arm,UV).rgb;
@@ -59,7 +61,8 @@ void fragment(){
    kan.g=clamp(kan.g+(large.b-.5)*.258, .19,1.);
   }
   float light=plan.g*ground*spaet;
-  EMISSION=light*vec3(1.,.693,.318)*(.045+rgb*.478);
+  bool road_light=auf>.57 && world.y<.35 && nass>.05;
+  EMISSION=light*vec3(1.,.693,.318)*(.045+rgb*.478)*(road_light?.167:1.);
   r=plan.b*strasse*auf;
   rgb*=1.-r*(.155+.083*detail.r);
   if(strasse>.5){
@@ -71,6 +74,13 @@ void fragment(){
   }
   if (regen>.01 && auf>.6 && nass>.05 && world.y<.34) {
    EMISSION+=wasserfilm(world-CAMERA_POSITION_WORLD,detail,r,light,occlusion,rgb,surface,wet);
+  }
+  if(road_light && spaet>.001)EMISSION+=strassenlampe(world,CAMERA_POSITION_WORLD-world,rgb,surface.rg,detail,wet,occlusion)*spaet;
+  if(spaet>.001 && ground>.001) {
+   vec2 display=texture(auslagen,(world.xz+vec2(256.,231.))/512.).rg;
+   display*=display;
+   vec3 illumination=display.r*vec3(1.,.616,.322)+display.g*vec3(.764,.966,1.);
+   EMISSION+=illumination*(.038+rgb*.754)*(.57+.43*auf)*(1.+wet*.186)*ground*spaet;
   }
  }
  ALBEDO=min(rgb,vec3(.985))*mix(.65,1.,kan.r);

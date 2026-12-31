@@ -8,7 +8,7 @@ float burst(float t,float fade){return t<0?0:expf(-fade*t)*min(1.f,t*2100);}
 float gated(float t,float start,float end,float rise=.004f){
  return std::clamp(min(t-start,end-t)/rise,0.f,1.f);
 }
-template<typename Func>void write(string name,float seconds,Func f,bool loop=false){
+template<typename Func>void write(string name,float seconds,Func f,bool loop=false,int pan=0){
  vector<float> vals;int count=rate*seconds;
  float lo=0,mid=0,loudest=.0001f;
  for(int i=0;i<count;i++){
@@ -20,9 +20,20 @@ template<typename Func>void write(string name,float seconds,Func f,bool loop=fal
  }
  vector<short> pcm;
  for(float x:vals)pcm.push_back(short(28400*tanh(x/loudest*1.94)));
+ const int channels=pan==0?1:2;
+ if(pan!=0){
+  // Gegenüberliegendes Ohr mit weniger Pegel und sechs Samples Laufzeit.
+  vector<short> stereo(pcm.size()*2);
+  for(size_t i=0;i<pcm.size();i++){
+   auto far=short(.433f*pcm[(i+pcm.size()-6)%pcm.size()]);
+   stereo[2*i]=pan<0?pcm[i]:far;
+   stereo[2*i+1]=pan>0?pcm[i]:far;
+  }
+  pcm.swap(stereo);
+ }
  std::ofstream out("audio/"+name+".wav",std::ios::binary);
  auto u16=[&](uint16_t n){out.write((char*)&n,2);};auto u32=[&](uint32_t n){out.write((char*)&n,4);};
- out<<"RIFF";u32(36+pcm.size()*2);out<<"WAVEfmt ";u32(16);u16(1);u16(1);u32(rate);u32(2*rate);u16(2);u16(16);out<<"data";u32(2*pcm.size());arrayOut(out,pcm);
+ out<<"RIFF";u32(36+pcm.size()*2);out<<"WAVEfmt ";u32(16);u16(1);u16(channels);u32(rate);u32(2*rate*channels);u16(2*channels);u16(16);out<<"data";u32(2*pcm.size());arrayOut(out,pcm);
 }
 void clips(){
  write("knall",.98f,[](float t,float l,float m,float n){
@@ -92,5 +103,22 @@ void clips(){
   float tail=burst(t-.058,26)*(.61f*wave(58*t)+.32f*l+.107f*n);
   return hit+tail;
  });
+ // Zwei unabhängige Wasserfächer an den Radläufen. Langsame Turbulenz
+ // moduliert die Hüllkurve, schnelle Spritzer treffen die Kunststoffschale.
+ for(int pan:{-1,1}){
+  float foam=0,body=0,air=0,drops=0,flutter=0;
+  write(pan<0?"spritz_l":"spritz_r",3.75f,[&](float t,float l,float m,float n){
+   foam+=(n-foam)*.132f;
+   body+=(n-body)*.027f;
+   air+=(n-air)*.51f;
+   drops*=.977f;
+   if(n>.986f)drops+=(n-.986f)*29.f;
+   flutter+=(body-flutter)*.0053f;
+   float cloud=(foam-body)*1.21f+(air-foam)*.63f;
+   float swell=std::clamp(.65f+5.25f*flutter,.27f,.937f);
+   float jet=cloud*swell+((air-n)*.254f+(foam-body)*.34f)*drops;
+   return jet+.092f*l;
+  },true,pan);
+ }
 }
 }

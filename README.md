@@ -11,7 +11,7 @@ Als **Nord 21** übernimmst du den Dienst vor der Botschaft des Königreichs Sau
 ## Deine erste Fahrt
 
 1. Lade die [Windows-ZIP](https://github.com/matteohaudenschild/Nordwache/releases/latest/download/Nordwache-Windows-x64.zip) herunter. Wähle im Explorer **Alle extrahieren** und lass die fünf Dateien zusammen.
-2. Starte **Nordwache.exe** und wähle **Freies Spiel**. Geh zum weiß-petrolfarbenen Dienstwagen und drücke **E**.
+2. Starte **Nordwache.exe** und wähle **Freies Spiel**. Geh zum weiß-petrolfarbenen Dienstwagen. Mit **F3** kannst du ihn kontrollieren. Drücke **E** zum Einsteigen.
 3. Drücke **M** und wähle zum Beispiel das Südufer. Auf dem Bildschirm im Cockpit siehst du die Route. Gib mit **W** Gas. Mit **S** bremst du und legst nach dem Anhalten den Rückwärtsgang ein.
 
 Für den bewerteten Dienst wählst du stattdessen **Dienst antreten**. Melde dich mit **R** bei der Leitstelle und sprich mit der ersten Person am Tor. Deine Schicht wird automatisch gespeichert.
@@ -25,14 +25,17 @@ Das Spiel läuft offline unter Windows 10 und 11. Du brauchst weder ein GitHub-K
 | T am angehaltenen Auto | Weiterfahren lassen |
 | Umschalt, Leertaste und Strg | Sprinten, springen und ducken |
 | Q halten und R | Funkgerät ablesen und eine Meldung absetzen |
-| C und N | Kamera wechseln und im Dienstwagen zwischen Navi und Funk umschalten |
+| C zu Fuß | Vordere Autotür öffnen oder schließen |
+| C und N im Wagen | Kamera wechseln und im Dienstwagen zwischen Navi und Funk umschalten |
+| K | Außenspiegel beim Rangieren ein- oder ausklappen |
 | 1, 2 und 3 im Wagen | Links blinken, rechts blinken und Warnblinker |
 | Leertaste und H im Wagen | Handbremse und Hupe |
 | M und Tab | Karte und Wachbuch |
 | F1, F2 und F4 | Tastenbelegung, Anzeigen und Wetter |
+| F3 | Fahrzeugkontrolle, Bericht und Pannenhilfe |
 | Esc | Pause und Einstellungen |
 
-Auch Gamepads werden unterstützt. Mit **F1** findest du die Belegung. Starte mit **Ausgewogen** und **3D-Auflösung → Auto**. Die Grafikautomatik lässt Anzeigen und Schrift in der Fensterauflösung. Unter **Einstellungen → Kamera und Leistung** kannst du Sichtfeld, Kamerabewegung, Lenkgeschwindigkeit, VSync und Bildrate anpassen.
+Auch Gamepads werden unterstützt. Mit **F1** findest du die Belegung. Starte mit **Ausgewogen** und **3D-Auflösung → Auto**. Die Grafikautomatik lässt Anzeigen und Schrift in der Fensterauflösung. Unter **Einstellungen → Kamera und Leistung** kannst du Sichtfeld, Kamerabewegung, Lenkgeschwindigkeit, Controller-Vibration, VSync und Bildrate anpassen.
 
 Auf geeigneten Grafikkarten verwendet das Spiel **Vulkan**. Beim ersten Start und nach einem Treiberwechsel kann die Vorbereitung einige Minuten dauern. Zeigt das Spiel Grafikfehler, kannst du im entpackten Ordner über PowerShell den Kompatibilitätsmodus testen.
 
@@ -40,17 +43,47 @@ Auf geeigneten Grafikkarten verwendet das Spiel **Vulkan**. Beim ersten Start un
 .\Nordwache.exe --rendering-method gl_compatibility --rendering-driver opengl3_angle
 ```
 
-## Neu in Version 3.2
+## Neu in Version 3.3
+
+**Die erste Runde mit Nord 21**
+
+Stell dich an die Fahrertür und öffne sie mit **C**. Gib ihr Platz zum Aufschwingen. Mit **E** nimmst du am Steuer Platz. Beim Rangieren greifen die Hände am Lenkrad um. In einer engen Lücke kannst du mit **K** die Außenspiegel einklappen. Sie geben auch bei einem Kontakt nach.
+
+| Fahrertür und Innenraum | Auf der Straße bei Regen |
+| --- | --- |
+| [![Offene Fahrertür am Dienstwagen](docs/Tuer.png)](docs/Tuer.png) | [![Dienstwagen mit laufenden Wischern auf nasser Straße](docs/Schauer.png)](docs/Schauer.png) |
+
+Beim Anfahren verteilt das Differenzial das Drehmoment auf die Vorderräder. Dreht eines durch, greift die Traktionsregelung ein. Das ABS regelt beim Bremsen jedes Rad einzeln. Über einem Schachtdeckel federt zuerst das Rad ein, das ihn überrollt. In Pfützen ändern sich Grip, Spritzwasser und Abrollgeräusch.
+
+**Druckverlust nach einem harten Treffer**
+
+Zieht der Wagen plötzlich zur Seite, halte an und drücke **F3**. Oben rechts steht das Kennzeichen deines Wagens. Vergleiche die vier Reifendrücke mit ihren Sollwerten und prüfe das Licht. Auch nach einem Fahrzeugwechsel bleiben die Schäden am betroffenen Wagen sichtbar. Mit **Prüfung eintragen** hältst du den Befund im Wachbuch fest. Die **Pannenhilfe** zeigt dir vor dem Auftrag, wie viele Spielminuten vergehen.
+
+| Rechter Scheinwerfer nach einem Zusammenstoß | Kontrolle im Stand |
+| --- | --- |
+| [![Beschädigter Vorderreifen und ausgefallene Leuchte in der Spätschicht](docs/Schaden.png)](docs/Schaden.png) | [![Druck, Sollwerte und Leuchten im Fahrzeugmenü](docs/Fahrzeug.png)](docs/Fahrzeug.png) |
+
+**Besuch und Lieferverkehr**
+
+Vergleiche bei jedem Termin Name, Nummer und Foto. Achte auch auf die Gültigkeit. Anschließend siehst du die zugelassenen Gäste mit ihren Besucherausweisen im Foyer. Am Tresen kannst du mit **E** die Ankünfte ins Wachbuch übernehmen.
+
+Bei der Warenannahme können zwei Papiere übereinstimmen, obwohl am Tor ein anderer Wagen steht. Vergleiche das Kennzeichen im Kamerabild mit beiden Dokumenten. Kläre eine Abweichung mit der Disposition, bevor du den Auftrag bestätigst.
+
+| Empfang in der Botschaft | Ein Lieferwagen am Tor |
+| --- | --- |
+| [![Empfangstresen mit Wappen und Beschriftung](docs/Empfang.png)](docs/Empfang.png) | [![Kennzeichen, Lieferschein und Bestellung im Vergleich](docs/Lieferung.png)](docs/Lieferung.png) |
+
+## Unterwegs im Viertel
 
 **Ein Halt am Straßenrand**
 
-Schau auf ein Auto und drücke **E**, sobald „anhalten“ erscheint. Der Fahrer bremst. Geh zur Seitentür. Die Scheibe fährt herunter, und die Insassen wenden sich dir zu. Mit **T** gibst du die Weiterfahrt frei. Mit **E** übernimmst du den Wagen. Wenn du dabei im bewerteten Dienst bist, wechselt die Schicht ins freie Spiel.
+Schau auf ein Auto und drücke **E**, sobald „anhalten“ erscheint. Der Fahrer bremst. Geh zur Seitentür. Die Scheibe fährt herunter, und die Insassen wenden sich dir zu. Mit **T** gibst du die Weiterfahrt frei. Mit **E** übernimmst du den Wagen. Die Insassen steigen aus. Bei einer Übernahme im bewerteten Dienst wechselst du ins freie Spiel. Über das Hauptmenü kannst du deine Schicht später fortsetzen.
 
 | Am Seitenfenster | Fahrt mit Navigation |
 | --- | --- |
 | [![Fahrer und Beifahrer am offenen Fenster](docs/Fenster.png)](docs/Fenster.png) | [![Instrumente, Spiegel und Navigation zum Südufer](docs/Cockpit.png)](docs/Cockpit.png) |
 
-**Lenken, bremsen und rangieren**
+**Rückwärts einparken**
 
 Jedes der sechs Fahrzeugmodelle hat eigene Abmessungen, Federung und Lenkeigenschaften. Das kurveninnere Vorderrad lenkt stärker ein. Beim Rangieren helfen dir die Spiegel, Abstandssensoren vorn und hinten und die Linien der Rückfahrkamera. Beim Parken bleibt der Lenkeinschlag erhalten.
 
@@ -58,9 +91,9 @@ Bei Vorwärtsfahrt bremst **S** an allen vier Rädern. Lässt du **S** beim Anha
 
 **Kollisionen und Stadtverkehr**
 
-Schrammst du mit einer abgerundeten Stoßfängerecke an der Wand entlang, kann der Wagen seitlich abgleiten. Triffst du ein anderes Auto, wirken der Stoß und die Drehbewegung auf beide Fahrzeuge. Bei Nässe können sie weiter rutschen. Ein versetzter Wagen bleibt im Weg. Die Fahrer lassen den Gegenverkehr passieren und fahren bei freier Strecke am Hindernis vorbei.
+Schrammst du mit einer abgerundeten Stoßfängerecke an der Wand entlang, kann der Wagen seitlich abgleiten. Triffst du ein anderes Auto, wirken Impuls und Drehung auf beide Fahrzeuge. Die Insassen werden im Gurt abgefangen. Je nach Aufprallstelle bleiben Dellen und Lackspuren zurück. Auch einzelne Leuchten können ausfallen. Bei Nässe rutschen die Wagen weiter. Ein versetzter Wagen bleibt im Weg. Die Fahrer lassen den Gegenverkehr passieren und fahren bei freier Strecke am Hindernis vorbei.
 
-An den 57 Zebrastreifen reagieren die Fahrer auch auf dich. Stell dich am Bordstein mit Blick über die Straße auf und warte, bis die Spur frei ist. Im Viertel fahren bis zu 51 Autos auf elf Rundstrecken. In 20 sitzen zwei Personen. Auch hinter den Scheiben können Spielfiguren verletzt werden. Damit endet eine bewertete Schicht.
+An den 57 Zebrastreifen reagieren die Fahrer auch auf dich. Stell dich am Bordstein mit Blick über die Straße auf und warte, bis die Spur frei ist. Im Viertel fahren bis zu 51 Autos auf elf Rundstrecken. In 20 davon sitzen zwei Personen. Im freien Spiel kannst du alle 327 fahrenden und geparkten Straßenfahrzeuge übernehmen. Auch hinter den Scheiben können Spielfiguren verletzt werden. Damit endet eine bewertete Schicht.
 
 | Unterwegs im Viertel | Bremsen in der Kurve |
 | --- | --- |
@@ -92,7 +125,7 @@ Bei der Warenannahme fährt der Lieferwagen nach deiner Freigabe auf das Geländ
 
 ## Aktualisieren und weitergeben
 
-Der **Sicherheit Nord Simulator** hieß früher **Nordwache**. Ordner, Dateinamen und Downloadadresse bleiben gleich, damit die alte Version das Update findet. Schichtstände aus Version 2.1 bleiben lesbar.
+Der **Sicherheit Nord Simulator** hieß früher **Nordwache**. Ordner, Dateinamen und Downloadadresse bleiben gleich, damit die alte Version das Update findet. Dienststände seit 2.1 bleiben lesbar. Liegt ein alter Speicherpunkt nach dem Umbau in einer Wand oder einem Möbelstück, wählt das Spiel eine freie Position in der Nähe.
 
 Ab Version 2.1 wählst du **Teilen & Updates → Update-Programm öffnen → Updates suchen**. Erst nach Bestätigung installiert das Programm eine neuere Version. Es prüft die Paketsignatur und sichert die bisherige Fassung. Alternativ kannst du eine bereits heruntergeladene Update-ZIP auswählen. Für Version 2.0 entpackst du die aktuelle ZIP in einen eigenen Ordner.
 
@@ -116,7 +149,7 @@ cd Nordwache
 
 Öffne **project.godot** in **Godot 4.7.2** und starte mit **F5**. Die Welt baut sich beim Start aus den mitgelieferten Ressourcen auf. Für Skriptänderungen reicht Godot. Die [Projektübersicht](Projekt.txt) zeigt, wo sich die einzelnen Spielsysteme befinden.
 
-In der [Werkstatt](Werkstatt/README.md) findest du das [Blender-Modell](Werkstatt/Revier21.blend), die gesonderte Fahrzeugstudie für Unreal Engine 5.9, die Modellgeneratoren und Tests für Fahrverhalten, Bedienung und komplette Schichten.
+In der [Werkstatt](Werkstatt/README.md) findest du das [Blender-Modell](Werkstatt/Revier21.blend), die gesonderte Fahrzeugstudie für Unreal Engine 5.9, die Modellgeneratoren und Tests für Fahrverhalten, Bedienung und komplette Schichten. In [Fahrwerk.gd](code/Fahrwerk.gd), [Antrieb.gd](code/Antrieb.gd) und [Bremse.gd](code/Bremse.gd) sind Ansätze aus [Godot Easy Vehicle Physics](https://github.com/DAShoe1/Godot-Easy-Vehicle-Physics/tree/c392257f54f6ca537dc10bc5badad0c060f18982) in das Fahrmodell des Spiels eingebaut. Die [MIT-Lizenz](Werkstatt/Lizenz-GEVP.txt) liegt bei.
 
 ### Windows-Build
 

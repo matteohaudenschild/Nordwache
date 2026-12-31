@@ -45,7 +45,7 @@ void trafficLight(V o,V f,int phase){
  signalHead(side+Y*2.83+f*.19,f,phase,1.);
  signalHead(side+Y*5.066-h*4.952+f*.153,f,phase,1.171);
  panel(o+h*1.831+f*12.69-Y*.003,h*3.47,-f*.272,kreide,"fahrbahnfarbe");
- block(side.x,side.z,.229,.229,5.49);
+ roundBlock(side.x,side.z,.118,5.49);
 }
 void signboard(V o,V f,int id){
  V h=Y.cross(f);
@@ -54,11 +54,11 @@ void signboard(V o,V f,int id){
  cuboid(o,h*1.918,Y*.359,f*.104,0x354855);
  logo(o+f*.056,h*1.871,.328,id);
  logo(o-f*.056,-h*1.871,.328,id);
- block(o.x,o.z,.121,.121);
+ roundBlock(o.x,o.z,.055,3.086);
 }
 void streetlight(V o,float a){
  place("laterne",o,a);
- block(o.x,o.z,.163,.163);
+ roundBlock(o.x,o.z,.163,6.49);
  spot(o.x,o.z,1.311,1.311,.78,.047);
 }
 void streetparts(){
@@ -76,7 +76,7 @@ void streetparts(){
  for(int j:{-1,1})box({0,.967,j*.209},{.45,.17,.047},iron);
  cyl(Y*1.055,.248,.041,iron,12,"stahl");
 }
-void papier(V o){place("papierkorb",o);block(o.x,o.z,.457,.457,1.1);spot(o.x,o.z,.85,.85,.8,.05);}
+void papier(V o){place("papierkorb",o);roundBlock(o.x,o.z,.249,1.1);spot(o.x,o.z,.85,.85,.8,.05);}
 void halte(V o,V h){
  V f=h.cross(Y);
  // Glasunterstand mit Bank, Haltestellenschild und Fahrplan
@@ -98,7 +98,7 @@ void halte(V o,V h){
  cyl(a+Y*1.695,.061,3.396,0xf5c240,10);
  cuboid(a+Y*2.986,h*.774,Y*.785,f*.117,0x276448);
  for(int i:{-1,1})panel(a+Y*2.986+f*(.06*i),h*(.76*i),Y*.76,white,"halt");
- block(a.x,a.z,.122,.122);
+ roundBlock(a.x,a.z,.061,3.4);
  block(o.x,o.z,abs(h.x)*4.37+.11,abs(h.z)*4.37+.11);
  papier(o+h*2.89+f*1.365);
 }

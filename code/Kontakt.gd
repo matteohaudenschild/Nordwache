@@ -1,10 +1,18 @@
 extends RefCounted
+const ROAD=preload("res://code/Fahrgrund.gd")
 # Von der Fahrspur gelöste Fahrzeuge. Lineare und Winkelgeschwindigkeit werden
 # nach dem Stoß in derselben Unterteilung wie beim eigenen Fahrzeug abgebaut.
 var loose=[]
 var lanes=preload("res://code/Vorbeifahrt.gd").new()
 var rebuild_grid:=false
+var interval:=.0
+var rain:=false
+# Pro Teilschritt steht jedem gebremsten Wagen nur ein Reibungsbudget zur
+# Verfügung, auch wenn ihn zwei andere Fahrzeuge gleichzeitig berühren.
+var support:={}
 func reset():
+	interval=.0
+	support.clear()
 	loose.clear()
 	lanes.reset()
 	rebuild_grid=false
@@ -27,8 +35,9 @@ func shove(car,delta:Vector2,turn:float):
 		car.braking=true
 		car.last_pos=car.pos
 		car.last_yaw=car.yaw
-	car.drift=(car.drift+delta).limit_length(18.)
-	car.spin=clampf(car.spin+turn,-1.62,1.62)
+	car.jolt(delta,turn)
+	car.drift+=delta
+	car.spin+=turn
 	car.collision_hold=maxf(3.2,car.collision_hold)
 
 func touches(p:Vector2,axis:Vector2,side:Vector2,w:float,l:float,other)->bool:
@@ -41,6 +50,19 @@ func touches(p:Vector2,axis:Vector2,side:Vector2,w:float,l:float,other)->bool:
 
 # Die vier abgerundeten Ecken sind Kreisbögen. Vorne und hinten können
 # sie unterschiedliche Radien haben. Beide bleiben innerhalb der Karosserie.
+# Strecke auf dem Strahl o + v*t. Kamera, Licht und Sichtprüfung benutzen
+# denselben Kreis. Der Richtungsvektor muss keine Einheitslänge haben.
+static func circle_range(o:Vector2,v:Vector2,radius:float,low:=.0,high:=1.)->float:
+	var a=v.length_squared()
+	if a<1.e-10:return low if o.length_squared()<=radius*radius else INF
+	var across=o.cross(v)
+	var disc=a*radius*radius-across*across
+	if disc<0.:return INF
+	var mid=-o.dot(v)
+	var width=sqrt(maxf(.0,disc))
+	if mid+width<low*a or mid-width>high*a:return INF
+	return maxf(low,(mid-width)/a)
+
 static func reach(side:Vector2,axis:Vector2,width:float,length:float,radii:Vector2,outward:Vector2)->float:
 	var f=outward.dot(axis)
 	var r=radii.x if f>0. else radii.y
@@ -61,6 +83,25 @@ static func corner(side:Vector2,axis:Vector2,width:float,length:float,radii:Vect
 	var f=outward.dot(axis)
 	var r=radii.x if f>0. else radii.y
 	return signf(outward.dot(side))*side*(width-r)+signf(f)*axis*(length-r)
+
+# Unterstützte Fläche entlang der Tangente. Bei schrägem Kontakt bleibt ein
+# Punkt des Eckbogens, bei fast parallelem Kontakt eine belastbare Flanke.
+# Die dritte Komponente gibt deren Neigung in Richtung der Tangente an.
+static func patch(side:Vector2,axis:Vector2,w:float,l:float,r:Vector2,outward:Vector2,t:Vector2)->Vector3:
+	var x=outward.dot(side)
+	var z=outward.dot(axis)
+	if absf(x)<.108:
+		var radius=r.x if z>0. else r.y
+		var center=signf(z)*(l-radius)*axis.dot(t)
+		var half_size=(w-radius)*absf(side.dot(t))
+		return Vector3(center-half_size,center+half_size,x*signf(side.dot(t)))
+	if absf(z)<.108:
+		var near=signf(x)*side.dot(t)
+		var a=near*(w-r.x)+axis.dot(t)*(l-r.x)
+		var b=near*(w-r.y)-axis.dot(t)*(l-r.y)
+		return Vector3(minf(a,b),maxf(a,b),z*signf(axis.dot(t)))
+	var point=t.dot(corner(side,axis,w,l,r,outward))
+	return Vector3(point,point,.0)
 
 # Liefert Normale von B nach A, Eindringtiefe und Kontaktpunkt längs der
 # Tangente. Die teureren Tests zwischen den Kreisbögen laufen nur nach den
@@ -105,15 +146,72 @@ static func manifold(delta:Vector2,side:Vector2,axis:Vector2,width:float,length:
 					normal=toward/size
 	var tangent=normal.orthogonal()
 	var offset=-tangent.dot(delta)
-	var lo=maxf(-reach(side,axis,width,length,radii,-tangent),offset-reach(across,along,w,l,other,-tangent))
-	var hi=minf(reach(side,axis,width,length,radii,tangent),offset+reach(across,along,w,l,other,tangent))
+	var a=patch(side,axis,width,length,radii,-normal,tangent)
+	var b=patch(across,along,w,l,other,normal,tangent)
+	var lo=maxf(a.x,offset+b.x)
+	var hi=minf(a.y,offset+b.y)
 	var lever=(lo+hi)*.5
-	if absf(normal.dot(side))<.998 and absf(normal.dot(axis))<.998:
-		lever=clampf(tangent.dot(corner(side,axis,width,length,radii,-normal)),lo,hi)
-	elif absf(normal.dot(across))<.998 and absf(normal.dot(along))<.998:
-		lever=clampf(offset+tangent.dot(corner(across,along,w,l,other,normal)),lo,hi)
-	if absf(lever)<.115:lever=0.
+	if hi>lo:
+		# Auf dem geraden Blech verteilt sich die Last. Mit wachsendem
+		# Anstellwinkel wandert ihr Schwerpunkt stetig zum Bogen.
+		var incline=a.z+b.z
+		var limit=clampf(.097/(hi-lo),.028,.105)
+		lever+=signf(incline)*.5*(hi-lo)*smoothstep(.0,limit,absf(incline))
+	if absf(lever)<.0001:lever=0.
 	return Vector4(normal.x,normal.y,depth,lever)
+
+# Gekoppelte Impulsgleichung im lokalen Bezugssystem der Kontaktfläche.
+# kn, kt und cross sind die Einträge von J M⁻¹ Jᵀ, relativ zur ersten
+# Masse. Die Reibung beeinflusst auch die Geschwindigkeit in Normalenrichtung.
+# Zunächst haften lassen. Reicht die Haftung nicht, löst die zweite Gleichung
+# die Normalkraft noch einmal mit |jt| = mu * jn auf der Kegelgrenze.
+# Stoßfänger geben im Schritttempo nur wenig Energie zurück. Beim
+# Verformen der Karosserie fällt der elastische Anteil wieder ab.
+# Eine durchgehende Kurve für Spieler, Verkehr und Folgekontakte.
+static func rebound(v:float,curb:=false)->float:
+	if curb:return .008
+	return .008+smoothstep(1.2,2.72,v)*(.087-.034*smoothstep(7.5,20.,v))
+
+static func impulse_pair(speed:float,skid:float,kn:float,kt:float,cross:float,e:float,mu:float)->Vector2:
+	if speed<=0.:return Vector2.ZERO
+	var target=(1.+e)*speed
+	var jt=-(skid*kn+cross*target)/maxf(.00001,kn*kt-cross*cross)
+	var jn=(target-cross*jt)/kn
+	if absf(jt)>mu*jn:
+		var ratio=mu*signf(jt)
+		jn=target/maxf(.00001,kn+ratio*cross)
+		jt=ratio*jn
+	return Vector2(jn,jt)
+
+# Beide Stoßpartner sehen dasselbe Gleichungssystem. X/Y sind die
+# Geschwindigkeitsänderungen am ersten Fahrzeug entlang Normalen und
+# Tangente. Z/W enthalten die Gegenimpulse, abzüglich Bodenhaftung.
+func couple(v:float,skid:float,a:float,t:float,moment:float,b:float,u:float,other,ratio:float)->Vector4:
+	var kn=1.+a*a/moment
+	var kt=1.+t*t/moment
+	var cross=a*t/moment
+	var e=rebound(v)
+	var q:float=ratio/other.moment
+	var j=impulse_pair(v,skid,kn+ratio+b*b*q,kt+ratio+u*u*q,cross+b*u*q,e,.238)
+	var received=j*ratio
+	if interval>.0 and other.stopped() and (other.stationary or other.interrupted or other.braking):
+		# Bei ruhenden Rädern zunächst den Stützimpuls für einen festen
+		# Anschlag bestimmen. Auch sein Moment muss auf die Straße.
+		var held=impulse_pair(v,skid,kn,kt,cross,e,.238)
+		var torque=b*held.x+u*held.y
+		var required=ratio*sqrt(held.length_squared()+torque*torque/other.moment)
+		var limit=(8.86 if other.stationary else 6.01)*interval
+		if rain:limit*=ROAD.traction(ROAD.pool(other.pos),.0)
+		var remaining=maxf(.0,limit-support.get(other,.0))
+		var weight=minf(1.,remaining/maxf(.0000001,required))
+		# Bei einem harten Stoß ist die Berührung kürzer als der Takt.
+		# Solche Wagen rutschen vom nächsten Schritt an auf ihren Reifen.
+		weight*=1.-smoothstep(limit,4.*limit,required)
+		if weight>.0:
+			support[other]=limit-remaining+weight*required
+			j=j.lerp(held,weight)
+			received*=1.-weight
+	return Vector4(j.x,j.y,received.x,received.y)
 
 # Ein fester Kontakt übt seine Kraft dort aus, wo Stoßfänger oder
 # Karosserie die Fläche berühren. Am schrägen Rand dreht der Wagen ein,
@@ -122,23 +220,24 @@ func solid_impulse(car,n:Vector2,arm:Vector2,curb:=false):
 	var a=arm.cross(n)
 	var speed=-car.drift.dot(n)-a*car.spin
 	if speed<=0.:return
-	var restitution=.073 if speed>1.3 and not curb else .008
-	var impulse=(1.+restitution)*speed/(1.+a*a/car.moment)
+	var restitution=rebound(speed,curb)
 	var tangent=n.orthogonal()
 	var lever=arm.cross(tangent)
-	var skid=car.drift.dot(tangent)+lever*(car.spin+impulse*a/car.moment)
-	var bound=impulse*(.136 if curb else .236)
-	var friction=clampf(-skid/(1.+lever*lever/car.moment),-bound,bound)
-	var change=n*impulse+tangent*friction
+	var skid=car.drift.dot(tangent)+lever*car.spin
+	var pair=impulse_pair(speed,skid,1.+a*a/car.moment,1.+lever*lever/car.moment,a*lever/car.moment,restitution,.136 if curb else .238)
+	var impulse=pair.x
+	var change=n*impulse+tangent*pair.y
+	var turn=arm.cross(change)/car.moment
+	car.jolt(change,turn)
 	car.drift+=change
-	car.spin=clampf(car.spin+arm.cross(change)/car.moment,-1.62,1.62)
+	car.spin+=turn
 	if speed>.48:car.bump(n,impulse)
-	if speed>2.65 and not curb:car.dent(arm,n,speed)
+	if not curb and (speed>2.65 or absf(skid)>1.3):car.dent(arm,n,speed,skid)
 
-func solid(car,p:Vector2,axis:Vector2,side:Vector2,rect:Rect2)->Vector2:
+func solid(car,p:Vector2,axis:Vector2,side:Vector2,rect:Rect2,circle:=.0)->Vector2:
 	var d=p-rect.get_center()
 	if absf(d.x)>2.6+.5*rect.size.x or absf(d.y)>2.6+.5*rect.size.y:return p
-	var frame=manifold(d,side,axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,rect.size.x*.5,rect.size.y*.5,car.radii)
+	var frame=manifold(d,side,axis,car.width,car.extent,Vector2.RIGHT,Vector2.UP,rect.size.x*.5,rect.size.y*.5,car.radii,Vector2(circle,circle))
 	if frame.z<=0.:return p
 	var n=Vector2(frame.x,frame.y)
 	var hit=n.orthogonal()*frame.w-n*reach(side,axis,car.width,car.extent,car.radii,-n)
@@ -174,7 +273,9 @@ static func road_edge(b,p:Vector2)->Vector3:
 # zugewandten Seite drücken gegen den Bordstein. An der abgesenkten
 # Einfahrt und an den Kreuzungen gibt es keine unsichtbare Kante.
 func roadway(b,car,p:Vector2,axis:Vector2,side:Vector2)->Vector2:
-	for wheel in b.k.flotte.hubs[car.key]:
+	var hubs=b.k.flotte.hubs[car.key]
+	for i in hubs.size():
+		var wheel:Vector3=hubs[i]
 		var arm=side*wheel.x-axis*wheel.z
 		var edge=road_edge(b,p+arm)
 		if edge.z<5.89:continue
@@ -182,6 +283,10 @@ func roadway(b,car,p:Vector2,axis:Vector2,side:Vector2)->Vector2:
 		var nose=absf(n.dot(axis))
 		var depth=edge.z+.19*nose+.102*absf(n.dot(side))-6.192
 		if depth<=0.:continue
+		var closing=-car.drift.dot(n)-car.spin*arm.cross(n)
+		car.tyres.pinch(i,closing)
+		if nose>.99998:car.tyres.pinch(i^2,closing)
+		elif nose<.00012:car.tyres.pinch(i^1,closing)
 		if nose>.994 or nose<.006:arm=n*arm.dot(n)
 		solid_impulse(car,n,arm,true)
 		p+=n*(minf(depth,.21)+.0001)
@@ -212,7 +317,7 @@ func surfaces(b,car,p:Vector2,yaw:float)->Vector2:
 	for z in range(tile.y-1,tile.y+2):
 		for h in range(tile.x-1,tile.x+2):
 			for i in b.grid.get(Vector2i(h,z),[]):
-				p=solid(car,p,axis,side,b.obstacles[i])
+				p=solid(car,p,axis,side,b.obstacles[i],b.k.circles.get(b.obstacles[i],.0))
 	for rect in b.dynamic_boxes:p=solid(car,p,axis,side,rect)
 	if not b.driving:p=person(car,p,axis,side,b.pos,.283)
 	p=person(car,p,axis,side,b.guest_pos,.29)
@@ -232,26 +337,26 @@ func transfer(car,other,p:Vector2,axis:Vector2,side:Vector2)->Vector2:
 	var rel:Vector2=car.drift-other.velocity()-a.orthogonal()*car.spin+b.orthogonal()*other.rotation_rate()
 	var speed=-rel.dot(normal)
 	if speed<=0.:return p
-	var ratio:float=car.mass/other.mass if speed>.72 or not other.drift.is_zero_approx() else 0.
+	var ratio:float=car.mass/other.mass
 	var an=a.cross(normal)
 	var bn=b.cross(normal)
-	var norm_mass=1.+an*an/car.moment+ratio*(1.+bn*bn/other.moment)
-	var impulse=speed*(1.008 if speed<1.6 else 1.074)/norm_mass
 	var at=a.cross(tangent)
 	var bt=b.cross(tangent)
-	var along_mass=1.+at*at/car.moment+ratio*(1.+bt*bt/other.moment)
-	var tangent_speed=rel.dot(tangent)+impulse*(an*at/car.moment+ratio*bn*bt/other.moment)
-	var rub=clampf(-tangent_speed/along_mass,-.284*impulse,.284*impulse)
-	var change=normal*impulse+tangent*rub
+	var skid=rel.dot(tangent)
+	var pair=couple(speed,skid,an,at,car.moment,bn,bt,other,ratio)
+	var change=normal*pair.x+tangent*pair.y
+	var turn=a.cross(change)/car.moment
+	car.jolt(change,turn)
 	car.drift+=change
-	car.spin=clampf(car.spin+a.cross(change)/car.moment,-1.62,1.62)
-	if ratio>0.:
-		shove(other,-change*ratio,-b.cross(change)*ratio/other.moment)
-		car.bump(normal,impulse)
-		other.bump(-normal,impulse*ratio)
-		if speed>2.65:
-			other.dent(b,-normal,speed)
-			car.dent(a,normal,speed)
+	car.spin+=turn
+	var pushed=-normal*pair.z-tangent*pair.w
+	if not pushed.is_zero_approx():shove(other,pushed,b.cross(pushed)/other.moment)
+	if speed>.48:
+		car.bump(normal,pair.x)
+		other.bump(-normal,pair.z)
+	if speed>2.65 or absf(skid)>1.3:
+		other.dent(b,-normal,speed,skid)
+		car.dent(a,normal,speed,skid)
 	return p
 
 func resolve(b,car,p:Vector2,yaw:float)->Vector2:
@@ -272,14 +377,45 @@ func resolve(b,car,p:Vector2,yaw:float)->Vector2:
 		if t.delivery and t.delivery!=t.active and t.delivery.model.visible:p=transfer(car,t.delivery,p,axis,right)
 	return p
 
+# Beim Rutschen bremsen alle Aufstandspunkte längs ihrer tatsächlichen
+# Bewegung. Der Lastanteil jeder Achse bezieht sich auf den Modellursprung.
+# Nie mehr Reibimpuls verwenden, als den Aufstandspunkt zum Stillstand bringt.
+static func ground_drag(car,hubs:Array,dt:float,wet:bool):
+	var limit=(8.86 if car.stationary else 6.01)*dt
+	if absf(car.spin)<.00001 and not wet:
+		car.spin=.0
+		car.drift=car.drift.move_toward(Vector2.ZERO,limit)
+		return
+	var side=Vector2(-car.axis.y,car.axis.x)
+	var fraction=hubs[1].z/(hubs[1].z-hubs[0].z)
+	var change=Vector2.ZERO
+	var torque=.0
+	for i in 4:
+		var arm:Vector2=side*hubs[i].x-car.axis*hubs[i].z
+		var share:float=.5*(fraction if i%2==0 else 1.-fraction)
+		var velocity=car.drift-arm.orthogonal()*car.spin
+		var capacity=1./(1.+arm.length_squared()/car.moment)
+		var resistance=limit
+		if wet:resistance*=ROAD.traction(ROAD.pool(car.pos+arm),velocity.length())
+		var j:Vector2=-velocity*share*minf(capacity,resistance/maxf(.000001,velocity.length()))
+		change+=j
+		torque+=arm.cross(j)
+	car.drift+=change
+	car.spin+=torque/car.moment
+	if car.drift.length_squared()+car.spin*car.spin*car.moment<.000016:
+		car.drift=Vector2.ZERO
+		car.spin=.0
+
 func step(b,dt:float):
+	interval=dt
+	rain=b.k.wetter and b.k.wetter.regen
+	if not support.is_empty():support.clear()
 	if loose.is_empty():return
 	if not b.driving and b.traffic.active:
 		var parked=b.traffic.active
 		parked.pos=b.car_pos
 		parked.yaw=b.car_angle
 		parked.axis=b.forward(b.car_angle)
-		b.motor.effective_grip=.756 if b.k.wetter and b.k.wetter.regen else 1.
 	for j in range(loose.size()-1,-1,-1):
 		var car=loose[j]
 		var p:Vector2=car.pos+dt*car.drift
@@ -302,9 +438,7 @@ func step(b,dt:float):
 			b.car_angle=yaw
 			b.car.position=b.xyz(p)
 			b.car.rotation.y=yaw
-		var retardation:float=(8.86 if car.stationary else 6.01)*b.motor.effective_grip
-		car.drift=car.drift.move_toward(Vector2.ZERO,dt*retardation)
-		car.spin=move_toward(car.spin,0.,dt*2.35)
+		ground_drag(car,b.k.flotte.hubs[car.key],dt,b.k.wetter and b.k.wetter.regen)
 		if car.drift.is_zero_approx() and car.spin==0.:
 			loose.remove_at(j)
 			rebuild_grid=true

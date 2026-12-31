@@ -1,4 +1,5 @@
 extends SceneTree
+const ROAD=preload("res://code/Fahrgrund.gd")
 var g
 var b
 var s
@@ -91,7 +92,11 @@ func parked(key:String):
 	var ok=rims.size()==4
 	for j in rims.size():
 		var wheel=rims[j]
-		ok=ok and wheel.get_parent()==item.model and wheel.visible and wheel.mesh==k.meshes["rad"+key] and wheel.position==k.flotte.hubs[key][j]
+		ok=ok and wheel.get_parent()==item.model and wheel.visible and wheel.mesh==k.meshes["rad"+key]
+		var hub:Vector3=k.flotte.hubs[key][j]
+		var p=item.pos+b.right(item.yaw)*hub.x-item.axis*hub.z
+		var q=ROAD.contact(p,b.motor.ground_height(b,p,b.right(item.yaw),item.axis))
+		ok=ok and wheel.global_position.distance_to(b.xyz(p,hub.y+q))<.00012
 	check(ok,"Radpositionen "+key)
 	t.refresh(item.pos+Vector2(8.42,0.),true)
 	check(item in t.close_lots and t.close_lots[item]==rims,"Kein Flackern an Schaltgrenze "+key)

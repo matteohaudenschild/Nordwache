@@ -60,8 +60,9 @@ foreach ($model in $models) {
 }
 & $Node (Join-Path $PSScriptRoot 'Karten.cjs') $workspace
 if ($LASTEXITCODE) { throw 'Die Bilddaten konnten nicht entpackt werden.' }
-foreach ($file in 'folierung.png','kenn.png','lenker.png','einsaetze.png') { Copy-Item -LiteralPath (Join-Path "$project\art" $file) -Destination $art -Force }
+foreach ($file in 'folierung.png','kenn.png','lenker.png','einsaetze.png','optik.png') { Copy-Item -LiteralPath (Join-Path "$project\art" $file) -Destination $art -Force }
 Copy-Item -LiteralPath (Join-Path $workspace 'Bauformen\hatchback_0_1.png') -Destination "$art\reifen_normal.png" -Force
+foreach ($file in 'FlankeGL.png','ProfilGL.png') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $art -Force }
 foreach ($script in 'Fahrzeuge.py','Kiez.py') {
     & $Blender --background --factory-startup --disable-autoexec --threads 3 --python-exit-code 1 --python (Join-Path $PSScriptRoot $script) -- $workspace $stage
     if ($LASTEXITCODE) { throw "Blender meldet einen Fehler in $script." }

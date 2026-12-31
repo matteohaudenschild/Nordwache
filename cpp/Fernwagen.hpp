@@ -17,6 +17,16 @@ constexpr Typ types[]={
  {.875,2.143,.915,1.047,1.581,-.706,-.057,1.770,2.071,.663,-1.282,1.264,.335},
  {.952,2.262,.913,1.164,2.371,-1.538,-.828,2.113,2.248,.838,-1.540,1.271,.328}
 };
+// Scharnier, Breite, Tiefe und Glashöhe aus Aussenspiegel.py.
+// Im Schattenmodell bleiben Klappachse und Umriss auch am Transporter erhalten.
+struct Wing { float x,z,cx,cy,rx,ry; };
+constexpr Wing wing[]={
+ {.882f,-.492f,.957f,1.083f,.105f,.064f},
+ {.862f,-.444f,.943f,1.044f,.103f,.063f},
+ {.862f,-.659f,.946f,1.023f,.102f,.056f},
+ {.878f,-.481f,.961f,1.127f,.106f,.066f},
+ {1.013f,-1.384f,1.124f,1.363f,.086f,.165f}
+};
 using Oct=std::array<V,8>;
 Oct ring(float y,float w,float f,float r,float bevel,float backlift=0.f){
  return {{{-w+bevel,y,f},{w-bevel,y,f},{w,y,f+bevel},
@@ -81,7 +91,12 @@ void make(int id){
    if(side>0)quad(p1,p0,p3,p2,pane,skin);
    else quad(p0,p1,p2,p3,pane,skin);
   }
-  box(V((w+.045f)*side,v.belt+.036f,v.glassF+.182f),V(.181f,.104f,.136f),paint*.63f,skin);
+  const auto& aussen=wing[id];
+  float arm=aussen.x-w+.139f;
+  box(V((aussen.x-.5f*arm+.045f)*side,aussen.cy-aussen.ry*.765f,aussen.z),
+      V(arm,.041f,.075f),C(.095f,.115f,.15f,.4f),skin);
+  box(V(aussen.cx*side,aussen.cy,aussen.z),
+      V(2.f*aussen.rx+.012f,2.f*aussen.ry,.117f),C(.42f,.47f,.52f,.8f),skin);
   V u=V((w-.309f)*side,v.hood-.116f,-end-.003f);
   panel(u,-X*.36f,Y*.124f,0x151b20,skin);
   panel(u+Y*.018f-Z*.009f,-X*.305f,Y*.031f,beam,skin);
@@ -99,7 +114,10 @@ void make(int id){
  for(size_t i=0;i<s.cols.size();++i){
   auto&c=s.cols[i];
   int type=c.a>.99f?0:int(c.a*10.f+.5f);
-  s.uv[i]={float(type),type==1?c.r:1.f};c.a=1;
+  if(type==8||type==4)
+   s.uv[i]={std::copysign(wing[id].x,s.verts[i].x),type==8?wing[id].z:-.1f};
+  else s.uv[i]={float(type),type==1?c.r:1.f};
+  c.a=1;
  }
 }
 void build(){for(int i=0;i<5;i++)make(i);}

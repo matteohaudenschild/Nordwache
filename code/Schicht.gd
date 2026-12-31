@@ -17,7 +17,7 @@ const PATROL=[Vector2(-21.46,3.53),Vector2(1.385,-20.47),Vector2(22.7,-8.6),Vect
 const STATION=["Westgarten","Nordhof","Ostflügel","Außenzaun"]
 const EVENTS=[Vector2(-6.64,5.05),Vector2(10.73,2.025),Vector2(19.423,-11.64)]
 const GLASS=[Vector2(-20.23,1.98),Vector2(3.13,-19.94),Vector2(21.156,-9.843)]
-const VIEWPOINTS=[Vector3(-3.13,3.82,1.94),Vector3(8.84,3.32,3.5),Vector3(18.41,4.62,-15.082)]
+const VIEWPOINTS=[Vector3(-2.812,3.897,2.597),Vector3(8.84,3.32,3.5),Vector3(18.41,4.62,-15.082)]
 const FEEDS=["Sitzbank","Empfang","Innenhof"]
 const DRIVE=[Vector2(33.25,-8.5),Vector2(2.42,-33.5),Vector2(-33.35,-7.46),Vector2(8.43,16.31)]
 const ROAD_NAMES=["Oststraße","Nordallee","Weststraße","Stellplatz"]
@@ -54,6 +54,8 @@ var shards:MeshInstance3D
 var barrier:MeshInstance3D
 var others: Array=[]
 var population:Array=[]
+var inspection=preload("res://code/Pruefbericht.gd").new()
+var lobby=preload("res://code/Wartebereich.gd").new()
 var prepared:=false
 var traffic=preload("res://code/Verkehr.gd").new()
 var paths:Array=[]
@@ -139,8 +141,11 @@ func restore_people():
 	refugees=false
 	traffic.reset()
 	pin=HIDE
+	lobby.clear()
 	for p in population:p.restore()
-	for v in visitors:v.set_flat(HIDE)
+	for v in visitors:
+		v.set_flat(HIDE)
+		v.visible=false
 	for i in others.size():
 		var p=others[i]
 		var line=paths[i]
@@ -202,6 +207,8 @@ var cargo_no:=""
 var cargo_time:=""
 var cargo_error:=false
 var cargo_verified:=false
+var cargo_case:=0
+var cargo_noted:=false
 var signaled:=false
 var stopped_msg:=0.
 var clearance_warning:=0.
@@ -223,10 +230,12 @@ func setup(world,player):
 	add_child(traffic)
 	traffic.setup(k,b,self)
 	routes()
-	population=[colleague]+visitors
+	lobby.setup(self)
+	population=[colleague,lobby.clerk]+visitors
 	for i in paths.size():
 		var p=Figur.new()
 		add_child(p)
+		p.style=preload("res://code/Garderobe.gd").choose(i+74)
 		p.build(k,4+i%2 if i<6 else 1+(i*7)%5,paths[i][0])
 		others.append(p)
 		population.append(p)
@@ -260,15 +269,23 @@ func gen_visits():
 		var data=male[0] if variant==2 else female.pop_back()
 		var pass_no:="B-%04d"%randi_range(1100,9700)
 		var other:=pass_no
-		var expired:bool=(i==bad and (randi()%2==0))
-		if i==bad and not expired:other="B-%04d"%(int(pass_no.right(4))+11)
+		var problem:int=randi_range(0,3) if i==bad else -1
+		var expired:bool=problem==0
+		var photo:int=1+variant%3 if problem==3 else variant
+		var booking:String=data[0]
+		if problem==2:
+			booking={"Mara Winter":"Mira Winter","Elif Berger":"Elif Bergmann","Hanna Sommer":"Hanna Sommerfeld",
+				"Nora Wolf":"Nora Wolff","Anton Brandt":"Anton Berg","Herr Nouri":"Herr Nuri","David Klein":"Dennis Klein"}[booking]
+		if problem==1:other="B-%04d"%(int(pass_no.right(4))+11)
 		var t:int=(7 if day==0 else 18)*60+10+15*i
-		result.append({"typ":variant,"name":data[0],"job":data[1],"code":pass_no,"reg":other,"valid":not expired,"start":"%02d:%02d"%[int(t/60),t%60],"pass":"G-%02d"%(i+14)})
+		result.append({"typ":variant,"photo":photo,"booking":booking,"name":data[0],"job":data[1],"code":pass_no,"reg":other,"valid":not expired,"start":"%02d:%02d"%[int(t/60),t%60],"pass":"G-%02d"%(i+14)})
 	visits=result
 	cargo_no="KT %04d"%randi_range(2049,9439)
 	cargo_time="10:30" if day==0 else "21:30"
 	cargo_error=bool(randi()%2)
 	cargo_verified=false
+	cargo_case=int(cargo_no.right(4))%4
+	cargo_noted=false
 
 # Im Hauptmenü ist der Ausgangszustand bereits hergestellt. Ein erneuter
 # Durchlauf durch den gesamten Fuhrpark beim ersten Bild ist unnötig.
@@ -277,6 +294,7 @@ func stand_by():
 	prepared=true
 
 func begin(idx:int,free:=false):
+	inspection.reset()
 	day=idx
 	free_mode=free
 	b.free_mode=free
@@ -321,6 +339,7 @@ func begin(idx:int,free:=false):
 	else:traffic.refresh(b.where(),true)
 	prepared=false
 	gen_visits()
+	issue_passes()
 	if free:
 		duty=8
 		phase="frei"
@@ -331,7 +350,7 @@ func begin(idx:int,free:=false):
 
 func clock_text() -> String:
 	# Die Anzeige folgt den abgeschlossenen Dienstabschnitten.
-	var base:int=(7 if day==0 else 18)*60
+	var base:int=(7 if day==0 else 18)*60+inspection.minutes
 	var stages=[0,10+15*guest_index,70,94,129,210,239+16*drive_i,310,320]
 	if free_mode: return "%02d:%02d"%[int((base+int(time/6))/60)%24,(base+int(time/6))%60]
 	var minutes:int=base+stages[duty]+mini(9,int(movement_time/13))
@@ -372,9 +391,27 @@ func change(next:int,sub:String):
 func visit() -> Dictionary:
 	return visits[mini(guest_index,visits.size()-1)] if visits.size()>0 else {}
 
+# Dieselbe Entscheidung steuert Rückfrage, Wachbuch, Torausgabe und
+# das Wiederaufnehmen eines Dienstes. Alte Spielstände enthalten weder
+# ein eigenes Lichtbild noch einen zweiten Namen.
+static func discrepancy(v:Dictionary)->String:
+	if not v.valid:return "Der Ausweis ist abgelaufen."
+	if v.code!=v.reg:return "Die Ausweisnummer weicht ab."
+	if v.get("booking",v.name)!=v.name:return "Der Name steht so nicht auf der Terminliste."
+	if v.get("photo",v.typ)!=v.typ:return "Das Ausweisfoto passt nicht zur Person am Tor."
+	return ""
+
 func valid_visit() -> bool:
-	var v=visit()
-	return v["code"]==v["reg"] and v["valid"]
+	return discrepancy(visit()).is_empty()
+
+func issue_passes():
+	for p in visitors:
+		if p.outfit and p.outfit.badge:p.outfit.badge.visible=false
+	for i in visits.size():
+		var v=visits[i]
+		var issued=i<guest_index or (i==guest_index and duty==1 and phase in ["approved","enter","close"])
+		if issued and discrepancy(v).is_empty():
+			preload("res://code/Abzeichen.gd").issue(visitors[v.typ-1].outfit,["G-14","G-15","G-16"].find(v.pass))
 
 func demand() -> String:
 	if free_mode:return ort()
@@ -504,12 +541,15 @@ func valid_access(p:Vector2) -> bool:
 
 func prompt() -> Array:
 	if b.driving:
-		if duty==6 and drive_i==1 and b.car_pos.distance_to(DRIVE[1])<6.2 and absf(b.speed)<.44:return ["radio","R","Standort melden"]
+		if duty==6 and drive_i==1 and b.car_pos.distance_to(DRIVE[1])<6.2 and b.stopped() and absf(b.speed)<.44:return ["radio","R","Standort melden"]
 		if b.car_pos.distance_to(TRUCK_GATE)<10.3 and not (duty==6 and drive_i==3):return gate_action(true,"G")
-		if absf(b.speed)<.5:return ["car","E","Aussteigen"]
+		if b.stopped():return ["car","E","Abbrechen" if b.boarding.waiting(b) else "Aussteigen"]
 		return []
-	if duty==1 and phase=="check" and b.pos.distance_to(GUEST)<2.57 and outside():
-		return ["visitor","E","Ausweis prüfen"]
+	if duty==1 and b.pos.distance_to(GUEST)<2.57 and outside():
+		if phase=="check":return ["visitor","E","Ausweis prüfen"]
+		# Am Kontrollplatz bleibt E beim Tor, auch wenn der Dienstwagen
+		# am nächstgelegenen Stellplatz in Reichweite steht.
+		if phase in ["approved","enter","close"]:return gate_action(false,"E")
 	if in_booth():
 		if not colleague.dead and b.pos.distance_to(b.PHILIPP)<1.07 and b.pos.x>11.26:
 			return ["talk","E","Mit Philipp sprechen"]
@@ -519,6 +559,8 @@ func prompt() -> Array:
 			if JOURNAL.aimed(b.camera):return ["book","E","Wachbuch lesen"]
 			return ["desk","E","Kameras ansehen" if aimed==-1 else FEEDS[aimed]+" vergrößern"]
 		return [] if colleague.dead else ["talk","E","Mit Philipp sprechen"]
+	if lobby.nearby(self):
+		return ["empfang","E","Mit Empfang abgleichen" if lobby.ready(self)>0 and not free_mode else "Besuchsliste ansehen"]
 	if duty==3:
 		var dist:float=b.pos.distance_to(EVENTS[hazard_id])
 		if dist<=8.4 and not outside():
@@ -539,6 +581,9 @@ func prompt() -> Array:
 	var nearby=traffic.nearby_car()
 	if nearby:
 		if traffic.can_release(nearby):return ["car","E",traffic.message(nearby),"release"]
+		if b.entry.toggleable(b,nearby):
+			var close:bool=b.entry.door.car==nearby and b.entry.opening
+			return ["car","E",traffic.message(nearby),"close" if close else "door"]
 		return ["car","E",traffic.message(nearby)]
 	if duty==0:return ["radio","R","Dienstbeginn melden"]
 	return []
@@ -550,7 +595,8 @@ func interact():
 		if why!="":
 			hint(why)
 		else:
-			tone.emit("tuer")
+			if not b.boarding.active:tone.emit("tuer")
+			elif b.boarding.actual<.053:tone.emit("griff")
 			if duty==6 and drive_i==3 and b.car_pos.distance_to(DRIVE[3])<=4.26:
 				change(7,"report")
 				success("Streifenfahrt beendet und Fahrzeug abgestellt")
@@ -570,6 +616,7 @@ func interact():
 		"small":toggle_small()
 		"big":toggle_big()
 		"book":panel.emit("buch")
+		"empfang":panel.emit("empfang")
 		"desk":
 			if duty==7:
 				if small_open or big_open:
@@ -601,8 +648,10 @@ func interact():
 				sync_models()
 				record("Auf ein Privatfahrzeug gewechselt. Dienststand bleibt erhalten.")
 			b.enter(true)
-			tone.emit("tuer")
-			hint("W gibt Gas, S bremst. Halte S gedrückt, um rückwärts zu fahren. C wechselt die Kamera.")
+			if not b.boarding.active:tone.emit("tuer")
+			elif b.boarding.actual<.053:tone.emit("griff")
+			if traffic.handover.waiting():hint("Die Insassen steigen aus. Danach kannst du mit W losfahren.")
+			else:hint("W gibt Gas, S bremst. Halte S gedrückt, um rückwärts zu fahren. C wechselt die Kamera.")
 			checkpoint.emit()
 		"safe":
 			phase="safety"
@@ -615,6 +664,7 @@ func interact():
 			hold=0.
 			tone.emit("klick")
 		"talk":
+			colleague.respond()
 			if free_mode: radio("Philipp hier. Die Torsteuerung, Kameras und der Dienstwagen sind einsatzbereit.")
 			else: radio("Philipp hier. "+objective())
 
@@ -650,7 +700,7 @@ func send_radio():
 			else:radio(objective())
 		6:
 			if drive_i==1 and b.driving and b.car_pos.distance_to(DRIVE[1])<6.2:
-				if absf(b.speed)>.44:hint("Erst anhalten, dann den Standort durchgeben.")
+				if not b.stopped() or absf(b.speed)>.44:hint("Erst anhalten, dann den Standort durchgeben.")
 				else:
 					record("Standort Nordallee über Funk bestätigt")
 					drive_i=2
@@ -670,7 +720,7 @@ func arrive():
 func visitor_choice(allow:bool) -> bool:
 	var v=visit()
 	if allow!=valid_visit():
-		var reason="Die Angaben stimmen überein." if not allow else ("Der Ausweis ist abgelaufen." if not v.valid else "Die Ausweisnummer weicht ab.")
+		var reason="Die Angaben stimmen überein." if not allow else discrepancy(v)
 		if instant_feedback=="":mistake("Ausweiskontrolle korrigiert",6)
 		instant_feedback=reason+" Bitte erneut prüfen."
 		return false
@@ -680,10 +730,10 @@ func visitor_choice(allow:bool) -> bool:
 		if small_open:hint("Freigabe erteilt. Halte den Durchgang frei.")
 		else:hint("Freigabe erteilt. Öffne das Personentor.")
 	else:
-		var why="abgelaufen" if not v.valid else "abweichende Nummer"
-		success(v.name+" · kein Zutritt, "+why)
+		success(v.name+" · Kein Zutritt. "+discrepancy(v))
 		phase="reject"
 		walk_i=0
+	issue_passes()
 	checkpoint.emit()
 	return true
 
@@ -721,23 +771,63 @@ func incident_choice(i:int) -> bool:
 	checkpoint.emit()
 	return true
 
+# Der Lieferschein kann auch zur Bestellung passen und trotzdem zu
+# einem anderen Wagen gehören. Die Kamera zeigt immer das anwesende Auto.
+func cargo_data()->Dictionary:
+	var label:String=traffic.delivery.finish.registration
+	var order=[cargo_no,cargo_time,label]
+	var paper=order.duplicate()
+	if cargo_error and not cargo_verified:
+		match cargo_case:
+			0:paper[0]="KT "+str(int(cargo_no.right(4))+15)
+			1:paper[1]="11:30" if day==0 else "20:30"
+			2:paper[2]="B TK 43"
+			3:
+				paper[2]="B KT 34"
+				order[2]=paper[2]
+	return {"paper":paper,"order":order,"vehicle":label}
+
 func cargo_choice(i:int) -> bool:
+	if duty!=5 or phase!="check":return false
+	var fields=cargo_data()
+	var mismatched=fields.paper!=fields.order or fields.paper[2]!=fields.vehicle
 	if i==1:
-		if cargo_error:
+		if mismatched:
 			cargo_verified=true
-			instant_feedback="Die Disposition bestätigt Auftrag "+cargo_no+". Das Dokument ist berichtigt."
-			record("Liefernummer durch Disposition berichtigt")
+			var adjustment=[
+				"Auftrag auf "+cargo_no+" berichtigt",
+				"Lieferzeit auf "+cargo_time+" Uhr berichtigt",
+				"Kennzeichen auf "+fields.vehicle+" berichtigt",
+				"Ersatzfahrzeug "+fields.vehicle+" bestätigt"
+			][cargo_case]
+			instant_feedback=[
+				"Die Disposition hat den Lieferschein auf Auftrag "+cargo_no+" korrigiert.",
+				"Die Disposition bestätigt "+cargo_time+" Uhr als Lieferzeit. Der Eintrag ist korrigiert.",
+				"Die Disposition hat das Kennzeichen auf "+fields.vehicle+" korrigiert.",
+				"Die Disposition bestätigt "+fields.vehicle+" als Ersatzfahrzeug. Beide Dokumente sind korrigiert."
+			][cargo_case]
+			record(adjustment+" · Disposition")
+			checkpoint.emit()
 		else:
 			instant_feedback="Die Disposition bestätigt alle Angaben."
 		tone.emit("radio")
 		offer_hint=true
 		return false
-	if cargo_error and not cargo_verified:
-		if instant_feedback=="":mistake("Liefernummer nicht abgeglichen",6)
-		instant_feedback="Die Aufträge weichen ab. Kläre das mit der Disposition."
+	if mismatched:
+		var problem=["Auftragsnummer","Lieferzeit","Kennzeichen","Fahrzeug am Tor"][cargo_case]
+		if not cargo_noted:
+			cargo_noted=true
+			mistake(problem+" nicht abgeglichen",6)
+			checkpoint.emit()
+		instant_feedback=[
+			"Die Auftragsnummern stimmen nicht überein.",
+			"Die Lieferzeiten stimmen nicht überein.",
+			"Auf den Dokumenten stehen verschiedene Kennzeichen.",
+			"Das Fahrzeug am Tor hat ein anderes Kennzeichen."
+		][cargo_case]+" Bitte die Disposition anrufen."
 		return false
 	phase="approved"
-	record("Lieferung "+cargo_no+" bestätigt")
+	record("Lieferung "+cargo_no+" · "+fields.vehicle+" bestätigt")
 	hint("Auftrag stimmt. Öffne die Fahrzeugzufahrt.")
 	checkpoint.emit()
 	return true
@@ -760,7 +850,8 @@ func gate_occupied(large:bool) -> bool:
 	var center:Vector2=TRUCK_GATE if large else ADDRESS
 	var extent:=3.46 if large else 1.48
 	var zone=Rect2(center-Vector2(extent,.415),Vector2(extent*2,.83))
-	if not b.driving and b.in_box(b.pos,.34,zone):return true
+	if traffic.handover.occupies(b,zone):return true
+	if not b.driving and (b.in_box(b.pos,.34,zone) or b.entry.occupies(b,zone)):return true
 	if guest_at!=HIDE and b.in_box(guest_at,.32,zone):return true
 	if b.CONTACT.manifold(b.car_pos-center,b.right(b.car_angle),b.forward(b.car_angle),b.motor.half_width,b.motor.half_length,Vector2.RIGHT,Vector2.UP,extent,.415,b.motor.radii).z>.0:return true
 	# Nach einem Unfall oder Fahrzeugwechsel können auch fremde Wagen im
@@ -886,12 +977,13 @@ func sync_models():
 	b.walkers.clear()
 	if free_mode or b.driving:
 		for p in population:
-			if p.visible and not p.dead and p!=colleague:
+			if p.visible and not p.dead and p!=colleague and not p.emerging:
 				var pos:Vector2=p.flat()
 				if b.driving:
 					if pos.distance_squared_to(b.car_pos)<2116.:b.walkers.append(pos)
 				elif pos.distance_squared_to(b.pos)<4.:
 					b.dynamic_boxes.append(Rect2(pos-Vector2(.16,.155),Vector2(.32,.31)))
+	lobby.positions(self)
 	if package.visible:b.dynamic_boxes.append(Rect2(EVENTS[hazard_id]-.265*Vector2.ONE,.53*Vector2.ONE))
 
 func tick_visit(dt:float):
@@ -916,10 +1008,10 @@ func tick_visit(dt:float):
 		if phase=="reject":next_guest()
 		return
 	var next:Vector2=way[walk_i]
-	var next_pos:Vector2=guest_at.move_toward(next,dt*1.573)
+	var next_pos:Vector2=guest_at.move_toward(next,dt*1.592)
 	# Die Person weicht auf dem Weg zum Empfang aus, falls der Spieler im Weg steht.
-	if (not b.driving and b.pos.distance_to(next_pos)<.56) and phase=="enter":
-		if stopped_msg<=0:
+	if phase in ["enter","close"] and lobby.blocked(self,person,next_pos):
+		if stopped_msg<=0 and not b.driving and b.pos.distance_to(next_pos)<.57:
 			hint("Bitte tritt zur Seite, damit der Besuch durchgehen kann.")
 			stopped_msg=2.55
 		person.update(dt)
@@ -984,14 +1076,14 @@ func tick_cargo(dt:float):
 func tick_drive(dt:float):
 	if not b.driving:return
 	if phase=="finish":
-		if b.car_pos.distance_to(DRIVE[3])<=4.26 and absf(b.speed)<.5:return
+		if b.car_pos.distance_to(DRIVE[3])<=4.26 and b.stopped() and absf(b.speed)<.5:return
 		phase="road"
 		checkpoint.emit()
 	if b.car_pos.distance_to(DRIVE[drive_i])<6.18 and (drive_i==0 or drive_i==2):
 		success(ROAD_NAMES[drive_i]+" · Streckenpunkt passiert")
 		drive_i+=1
 		checkpoint.emit()
-	elif drive_i==3 and b.car_pos.distance_to(DRIVE[3])<=4.2 and absf(b.speed)<.35:
+	elif drive_i==3 and b.car_pos.distance_to(DRIVE[3])<=4.2 and b.stopped() and absf(b.speed)<.35:
 		phase="finish"
 		hint("Fahrzeug steht. Steige mit E aus.")
 		checkpoint.emit()
@@ -1023,8 +1115,10 @@ func tick(dt:float):
 		pin=HIDE
 		success(pin_name+" erreicht")
 	traffic.run(dt)
+	inspection.warning(self)
 	sidewalk(dt)
 	waiting_room(dt)
+	lobby.reception(self,dt)
 	for actor in population:
 		if actor.visible:
 			actor.lod(b.where())
@@ -1054,7 +1148,13 @@ const FIELDS=["day","free_mode","duty","phase","score","book","issues","time","m
 const DRIVER=["pos","car_pos","yaw","pitch","car_angle","driving","cockpit","lights","torch_on","odometer","step_count","walk_phase"]
 const HAZARD=["defect","cleared"]
 func snapshot() -> Dictionary:
-	var data={"version":2,"dents":traffic.active.finish.dents.duplicate(),"wheels":b.motor.spin.duplicate()}
+	var data={"version":2,"grundriss":5,"empfang":lobby.snapshot(self),"dents":traffic.active.finish.dents.duplicate(),"spuren":traffic.active.finish.marks.duplicate(),"wheels":b.motor.spin.duplicate()}
+	data["lieferfall"]=cargo_case
+	data["reklamiert"]=cargo_noted
+	data["reifen"]=b.motor.tyres.snapshot()
+	data["werkstatt"]=inspection.minutes
+	data["fahrzeugbericht"]=inspection.report
+	data["spiegel"]=traffic.active.finish.wing.snapshot()
 	data["lenkung"]=Vector2(b.steer,b.motor.lock)
 	data["bordstein"]=b.motor.lift.duplicate()
 	for key in FIELDS+HAZARD:data[key]=get(key)
@@ -1076,6 +1176,8 @@ func valid_snapshot(data:Variant)->bool:
 	if data.defect not in [0,1,2] or data.hazard_id not in [0,1,2] or data.walk_i<0 or data.walk_i>4:return false
 	if data.scans.size()!=4 or data.guest_index<0 or data.guest_index>3 or data.visits.size()!=3:return false
 	if not b.CITY.has_point(data.pos) or not b.CITY.has_point(data.car_pos):return false
+	if data.has("lieferfall") and (not data.lieferfall is int or data.lieferfall not in [0,1,2,3]):return false
+	if data.has("reklamiert") and not data.reklamiert is bool:return false
 	if data.book.size()>80:return false
 	for line in data.book:
 		if not line is Array or line.size()!=3:return false
@@ -1083,9 +1185,31 @@ func valid_snapshot(data:Variant)->bool:
 			if not token is String:return false
 	for entry in data.visits:
 		if not entry is Dictionary or entry.get("typ") not in [1,2,3] or not entry.get("valid") is bool:return false
+		if entry.has("photo") and entry.photo not in [1,2,3]:return false
+		if entry.has("booking") and not entry.booking is String:return false
 		for label in ["name","job","code","reg","start","pass"]:
 			if not entry.get(label) is String:return false
 	return true
+
+# Ein vor dem Umbau begehbarer Punkt kann jetzt hinter der runden
+# Verkleidung liegen. Nur alte Stände und nur die betroffene Hofseite
+# korrigieren. Auf gültigen Positionen bleibt selbst der Blick unverändert.
+func legacy_yard():
+	var point:Vector2=b.pos
+	var ring:Rect2=k.rotunda
+	if ring.size.x<=.0 or not ring.grow(1.412).has_point(point):return
+	if b.space(point,.282):return
+	var outward=(point-ring.get_center()).normalized()
+	if outward.is_zero_approx():outward=Vector2.DOWN
+	var min_dist=maxf(.0,ring.size.x*.5+.293-point.distance_to(ring.get_center()))
+	for step in 51:
+		var step_size=min_dist+float(step)*.083
+		for i in 32:
+			var dir=outward.rotated((i+1)/2*TAU/32.*(1. if i%2==0 else -1.))
+			var test=point+dir*step_size
+			if b.space(test,.293):
+				b.pos=test
+				return
 
 func resume(data:Dictionary) -> bool:
 	if not valid_snapshot(data):return false
@@ -1094,20 +1218,22 @@ func resume(data:Dictionary) -> bool:
 	restore_people()
 	ramp.reset()
 	for key in FIELDS+HAZARD:set(key,data[key])
+	cargo_case=data.get("lieferfall",0)
+	cargo_noted=data.get("reklamiert",false)
 	for visitor in visitors:visitor.set_flat(HIDE)
+	issue_passes()
 	for key in DRIVER:b.set(key,data[key])
 	if duty==5 and van_z>ramp.BAY and van_z<17. and truck_space(ramp.BAY):
 		# Frühere Dienststände verwendeten einen weiter hinten gelegenen
 		# Wartepunkt. Nur in eine freie Bucht versetzen.
 		van_z=ramp.BAY
 	b.free_mode=free_mode
-	var dents=data.get("dents",[])
-	if dents is Array:
-		for point in dents.slice(0,2):
-			if not point is Vector4 or not point.is_finite():continue
-			var kick=Vector2(point.z,point.w)
-			if absf(point.x)>2. or absf(point.y)>3. or kick.length()>.177:continue
-			traffic.active.finish.impact(Vector2(point.x,point.y),kick.normalized(),2.25+kick.length()/.017)
+	b.motor.tyres=traffic.active.tyres
+	b.motor.tyres.restore(data.get("reifen"))
+	inspection.restore(data)
+	traffic.active.finish.restore(data.get("dents",[]),data.get("spuren",[]))
+	traffic.active.finish.wing.load_pose(data.get("spiegel"))
+	traffic.active.finish.wing_pose(1.)
 	var wheels=data.get("wheels")
 	if wheels is PackedFloat32Array and wheels.size()==4:
 		for i in 4:
@@ -1118,13 +1244,18 @@ func resume(data:Dictionary) -> bool:
 		b.steer=steer.x
 		b.motor.lock=steer.y
 		b.motor.hold_lock=absf(steer.y)>.001
+	# Der Spielstand enthält die Stellung am Bordstein. Die tatsächliche
+	# Straßenhöhe unter jeder Radnabe kommt aus der geladenen Stadt.
+	b.motor.settle_at(b)
 	if height is PackedFloat32Array and height.size()==4:
 		for i in 4:
 			if is_finite(height[i]) and height[i]>=.0 and height[i]<=.0381:b.motor.lift[i]=height[i]
+		b.motor.settle_at(b,true)
 	var pose=b.PARK.new()
 	pose.capture(b)
 	pose.resume(b)
 	if not b.driving:
+		if data.get("grundriss") not in [4,5]:legacy_yard()
 		b.altitude=b.support(b.pos,.282)
 		traffic.active.park=pose
 	k.set_time(float(day))
@@ -1134,6 +1265,11 @@ func resume(data:Dictionary) -> bool:
 	b.speed=0.
 	b.car_look=0.
 	b.car_pitch=0.
+	if not free_mode:lobby.resume(self,data)
+	sync_models()
+	if not b.driving and data.get("grundriss")!=5:
+		lobby.legacy(b)
+		b.altitude=b.support(b.pos,.282)
 	b.update_visuals()
 	b.update_view(0.)
 	sync_models()
@@ -1208,6 +1344,7 @@ func sidewalk(frame:float):
 		person.set_flat(point)
 
 func waiting_room(dt:float):
+	var approved=0
 	if free_mode or duty==0:return
 	for i in visits.size():
 		var v=visits[i]
@@ -1222,19 +1359,9 @@ func waiting_room(dt:float):
 			else:
 				model.face(GUEST,dt)
 				model.update(dt)
-		elif v.valid and v.code==v.reg and i<guest_index:
-			var goal:=Vector2(4.09+i*2.88,-1.89)
-			model.visible=true
-			if model.flat().x< -100.:model.set_flat(goal)
-			if model.flat().y>1.92:
-				model.go(Vector2(7.03,1.87),1.52,dt)
-			elif model.flat().y> -1.61:
-				model.go(Vector2(7.03,-1.76),1.48,dt)
-			elif model.flat().distance_to(goal)>.05:
-				model.go(goal,1.32,dt)
-			else:
-				model.face(Vector2(7,-3.48),dt)
-				model.update(dt)
+		elif i<guest_index and discrepancy(v).is_empty():
+			lobby.guide(self,i,model,approved,dt)
+			approved+=1
 		else:
 			model.visible=false
 			model.set_flat(HIDE)

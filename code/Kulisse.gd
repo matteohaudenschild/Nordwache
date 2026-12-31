@@ -5,10 +5,14 @@ var kiez=preload("res://code/Kiez.gd").new()
 var flotte=preload("res://code/Fuhrpark.gd").new()
 var materials := {}
 var lichtplan:ImageTexture
+var lights_field:ImageTexture
+var window_plan:ImageTexture
 var desk_ao:ImageTexture
 var patina:ImageTexture
 var wetter=preload("res://code/Wetter.gd").new()
 var obstacles: Array[Rect2] = []
+var circles:Dictionary[Rect2,float]={}
+var rotunda:Rect2
 var crosswalks:Array[Rect2]=[]
 var heights:=PackedFloat32Array()
 # Normal-, Farb- und Kombikarten. Der Faktor berücksichtigt die mittlere
@@ -35,7 +39,14 @@ func material_scan(label:String) -> Material:
 	var x=PHOTOS[label]
 	var m=ShaderMaterial.new()
 	m.shader=preload("res://code/Oberflaeche.gdshader")
+	# Die nasse Fahrbahn benötigt mehrere Textur- und Lichtabfragen.
+	# Wo Cockpit oder Karosserie den Blick verdecken, genügt der Tiefentest.
+	if label=="asphalt":m.render_priority=110
+	elif label in ["pflaster","mosaik","plattenweg","platte","beton"]:m.render_priority=98
 	m.set_shader_parameter("licht",lichtplan)
+	m.set_shader_parameter("dach",wetter.roofs)
+	m.set_shader_parameter("laternen",lights_field)
+	m.set_shader_parameter("auslagen",window_plan)
 	m.set_shader_parameter("patina",patina)
 	m.set_shader_parameter("strasse",1. if label=="asphalt" else 0.)
 	m.set_shader_parameter("nass",{"asphalt":1.,"pflaster":.71,"mosaik":.676,"plattenweg":.737,"platte":.44,"beton":.41}.get(label,0.))
@@ -82,6 +93,8 @@ var shadow_mat:=ShaderMaterial.new()
 func car_shadow(parent,key:String):
 	var caster=shadow_shape(parent,"profil"+("0" if key=="dienst" else key),39.)
 	caster.material_override=shadow_mat
+	caster.set_meta("basis",shadow_mat)
+	parent.set_meta("wurfschatten",caster)
 	return caster
 
 func shadow_shape(parent,key:String,distance:float=74.):
@@ -178,56 +191,65 @@ func read_name(f:FileAccess) -> String:
 # Aufnahmen aus Werkstatt/Umfeld.gd. In jedem Satz sind vier Orte je
 # Tageszeit enthalten. Ein gemeinsames Texturarray für den ganzen Fuhrpark.
 var capture_only:=false
-var streets:Texture2DArray
+var mirror_city=preload("res://code/Spiegelstadt.gd").new()
+var streets:Texture2DArray:
+	get:return mirror_city.streets
+var rooms=preload("res://code/Zimmer.gd").new()
 func load_probe()->bool:
-	if capture_only:return true
-	var file=FileAccess.open("res://art/umwelt.nord",FileAccess.READ)
-	if not file or file.get_32()!=0x534e5531 or file.get_32()!=8:return false
-	var layers:Array[Image]=[]
-	for j in 8:
-		var len_bytes=file.get_32()
-		if len_bytes<=0 or len_bytes>file.get_length()-file.get_position():return false
-		var img=Image.new()
-		if img.load_jpg_from_buffer(file.get_buffer(len_bytes))!=OK:return false
-		if img.get_size()!=Vector2i(1152,768):return false
-		if img.get_format()!=Image.FORMAT_RGBA8:img.convert(Image.FORMAT_RGBA8)
-		img.generate_mipmaps()
-		layers.append(img)
-	if file.get_position()!=file.get_length():return false
-	streets=Texture2DArray.new()
-	return streets.create_from_images(layers)==OK
+	return capture_only or mirror_city.load_probe()
+
 func set_probe(m:ShaderMaterial):
-	if streets:
-		m.set_shader_parameter("strassenzug",streets)
-		m.set_shader_parameter("lokallicht",true)
+	mirror_city.set_probe(m)
 
 func build()->bool:
-	if not load_probe():return false
+	if not rooms.prepare() or not load_probe() or not preload("res://code/Fahrgrund.gd").prepare():return false
 	shadow_mat.shader=preload("res://code/Fahrzeugschatten.gdshader")
 	var desk=FileAccess.get_file_as_bytes("res://art/pultlicht.nord")
 	if desk.size()!=1536*320:return false
 	var interior=Image.create_from_data(1536,320,false,Image.FORMAT_R8,desk)
 	interior.generate_mipmaps()
 	desk_ao=ImageTexture.create_from_image(interior)
+	if not wetter.cover_map():return false
+	var poles=FileAccess.get_file_as_bytes("res://art/laternen.nord")
+	if poles.size()<128*128*16 or poles.size()>128*1024*16 or poles.size()%2048!=0:return false
+	var sources=Image.create_from_data(128,poles.size()/2048,false,Image.FORMAT_RGBAF,poles)
+	lights_field=ImageTexture.create_from_image(sources)
 	var data=FileAccess.get_file_as_bytes("res://art/licht.nord")
 	var abrasion=FileAccess.get_file_as_bytes("res://art/abrieb.nord")
 	if data.size()!=2048*2048*4 or abrasion.size()!=1024*1024*4:return false
 	var plan=Image.create_from_data(2048,2048,false,Image.FORMAT_RGBA8,data)
 	plan.generate_mipmaps()
+	var light=FileAccess.get_file_as_bytes("res://art/auslagen.nord")
+	if light.size()!=2048*2048*2:return false
+	var windows=Image.create_from_data(2048,2048,false,Image.FORMAT_RG8,light)
+	if windows.generate_mipmaps()!=OK:return false
+	window_plan=ImageTexture.create_from_image(windows)
 	lichtplan=ImageTexture.create_from_image(plan)
 	var pores=Image.create_from_data(1024,1024,false,Image.FORMAT_RGBA8,abrasion)
 	pores.generate_mipmaps()
 	patina=ImageTexture.create_from_image(pores)
 	var f := FileAccess.open("res://art/stadt.nord", FileAccess.READ)
-	if not f or f.get_32()!=0x4e573033:return false
+	if not f:return false
+	var revision=f.get_32()
+	if revision not in [0x4e573035,0x4e573034,0x4e573033]:return false
+	if revision>=0x4e573035:
+		var lobby=preload("res://code/Empfang.gd").material()
+		if not lobby:return false
+		materials.halle=lobby
 	for i in f.get_32():
 		var p := Vector2(f.get_float(),f.get_float())
 		var size := Vector2(f.get_float(),f.get_float())
 		obstacles.append(Rect2(p-.5*size,size))
 		heights.append(f.get_float())
+		var radius=f.get_float() if revision>=0x4e573034 else .0
+		if radius>.0:
+			if radius*2.!=size.x or size.x!=size.y:return false
+			circles[obstacles[-1]]=radius
+			if radius>10. and heights[-1]>14.:rotunda=obstacles[-1]
 		if minf(size.x,size.y)>7. and heights[-1]>8. and heights[-1]<32.:
 			var oc=OccluderInstance3D.new()
 			var volume=BoxOccluder3D.new()
+			if radius>.0:size*=.608
 			volume.size=Vector3(size.x-.28,heights[-1]-.23,size.y-.28)
 			oc.position=Vector3(p.x,heights[-1]*.5,p.y)
 			oc.occluder=volume
@@ -248,8 +270,14 @@ func build()->bool:
 			a[Mesh.ARRAY_TEX_UV] = f.get_buffer(n*8).to_vector2_array()
 			if label=="fernblech":a[Mesh.ARRAY_TEX_UV2]=a[Mesh.ARRAY_TEX_UV]
 			a[Mesh.ARRAY_INDEX] = f.get_buffer(c*4).to_int32_array()
-			if f.get_32():
+			var attrs:=f.get_32()
+			if attrs>3 or (attrs&2 and revision<0x4e573035):return false
+			if attrs&1:
+				if n*16>f.get_length()-f.get_position():return false
 				a[Mesh.ARRAY_TANGENT]=f.get_buffer(n*16).to_float32_array()
+			if attrs&2:
+				if n*8>f.get_length()-f.get_position():return false
+				a[Mesh.ARRAY_TEX_UV2]=f.get_buffer(n*8).to_vector2_array()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 			if label!="fernblech":mesh.surface_set_material(j,make_mat(label))
 		meshes[key]=mesh
@@ -283,6 +311,12 @@ func build()->bool:
 	for key in ["botschaft","strasse","stadt","park","gruen","hof","detail","umfeld"]:
 		if key in meshes:
 			world_nodes[key]=put(key)
+	for label in ["foyer","foyernah"]:
+		if label not in meshes:continue
+		var hall=put(label)
+		world_nodes[label]=hall
+		hall.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hall.visibility_range_end=68. if label=="foyer" else 35.
 	put("wachpult").visibility_range_end=38.
 	put("flagge",Vector3(.93,9.97,6.217)).layers=33
 	var glow:=put("laternen")
@@ -398,7 +432,9 @@ func map_details():
 			mirror_blocks.append(image)
 		elif "spiegel_"+key in meshes:
 			var image=put("spiegel_"+key)
-			image.layers=64 if key in ["strasse","hof","gruen"] else 32
+			var ground=key in ["strasse","hof","gruen"]
+			if ground:shape.layers|=2048
+			image.layers=64 if ground else 32
 			image.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mirror_blocks.append(image)
 	for gate in [small_gate,big_gate]:
@@ -479,6 +515,8 @@ func make_mat(label:String) -> Material:
 		line.shader=preload("res://code/Markierung.gdshader")
 		line.set_shader_parameter("patina",patina)
 		line.set_shader_parameter("licht",lichtplan)
+		line.set_shader_parameter("dach",wetter.roofs)
+		line.set_shader_parameter("laternen",lights_field)
 		line.set_shader_parameter("splitt",preload("res://pbr/asphalt_04_Diffuse.jpg"))
 		line.set_shader_parameter("relief",preload("res://pbr/asphalt_04_nor_gl.jpg"))
 		materials[label]=line
@@ -488,20 +526,31 @@ func make_mat(label:String) -> Material:
 		city.shader=preload("res://code/Fernsicht.gdshader")
 		materials[label]=city
 		return city
-	if label in ["velours","zierleiste","uniformstoff","wurzelholz"]:
+	if label in ["handschuh","uniformstoff"]:
+		var textile=ShaderMaterial.new()
+		textile.shader=preload("res://code/Handstoff.gdshader")
+		textile.render_priority=-127
+		textile.set_shader_parameter("leder",preload("res://pbr/leather_white_nor_gl.jpg"))
+		textile.set_shader_parameter("garn",preload("res://pbr/cotton_jersey_nor_gl.jpg"))
+		textile.set_shader_parameter("gewebe",preload("res://pbr/cotton_jersey_Diffuse.jpg"))
+		textile.set_shader_parameter("plan",lichtplan)
+		textile.set_shader_parameter("aermel",label=="uniformstoff")
+		materials[label]=textile
+		return textile
+	if label in ["velours","zierleiste","wurzelholz"]:
 		var panel=ShaderMaterial.new()
 		panel.shader=preload("res://code/Kabine.gdshader")
-		panel.set_shader_parameter("koernung",load("res://pbr/cotton_jersey_nor_gl.jpg") if label=="uniformstoff" else load("res://pbr/leather_white_nor_gl.jpg"))
+		panel.render_priority=-125
+		panel.set_shader_parameter("koernung",load("res://pbr/leather_white_nor_gl.jpg"))
 		panel.set_shader_parameter("metall",label=="zierleiste")
-		panel.set_shader_parameter("stoff",label=="uniformstoff")
 		panel.set_shader_parameter("holz",label=="wurzelholz")
-		panel.set_shader_parameter("gewebe",preload("res://pbr/cotton_jersey_Diffuse.jpg"))
 		panel.set_shader_parameter("plan",lichtplan)
 		materials[label]=panel
 		return panel
 	if label in ["instrumente","bordfunk"]:
 		var monitor=ShaderMaterial.new()
 		monitor.shader=preload("res://code/Tacho.gdshader")
+		monitor.render_priority=-126
 		monitor.set_shader_parameter("bild",load("res://art/"+label+".png"))
 		monitor.set_shader_parameter("bord",label=="bordfunk")
 		monitor.set_shader_parameter("gaenge",preload("res://art/fahrstufe.png"))
@@ -552,6 +601,7 @@ func make_mat(label:String) -> Material:
 		else:
 			window.shader=preload("res://code/Fenster.gdshader")
 			window.set_shader_parameter("modern",float(label=="glasbuero"))
+			window.set_shader_parameter("raeume",rooms.atlas)
 		window.set_shader_parameter("stadt",load("res://pbr/"+SPIEGEL[0]+".hdr"))
 		window.set_shader_parameter("abend",load("res://pbr/"+SPIEGEL[1]+".hdr"))
 		materials[label]=window
@@ -565,6 +615,8 @@ func make_mat(label:String) -> Material:
 	if label in ["schein","lichtkegel"]:
 		var lighting=ShaderMaterial.new()
 		lighting.shader=preload("res://code/Licht.gdshader")
+		# Licht auf dem Belag liegt hinter den Kontakt- und Reifenschatten.
+		if label=="lichtkegel":lighting.render_priority=-121
 		lighting.set_shader_parameter("kern",2.3 if label=="schein" else 0.)
 		materials[label]=lighting
 		return lighting
@@ -613,7 +665,9 @@ func set_time(t:float):
 	var towards:=Vector3(-.905,.803,.548).lerp(Vector3(.76,.193,.59),t).normalized()
 	sun.look_at_from_position(towards*40.0,Vector3.ZERO)
 	shadow_mat.set_shader_parameter("sonnenseite",towards)
-	for p in ["velours","zierleiste","uniformstoff","wurzelholz"]:materials[p].set_shader_parameter("sonnenseite",towards)
+	for shadow in shadow_groups:
+		if shadow.has_meta("basis") and shadow.material_override!=shadow_mat:shadow.material_override.set_shader_parameter("sonnenseite",towards)
+	for p in ["velours","zierleiste","uniformstoff","handschuh","wurzelholz"]:materials[p].set_shader_parameter("sonnenseite",towards)
 	materials.fernfarbe.set_shader_parameter("sonnenseite",towards)
 	materials.fernfarbe.set_shader_parameter("spaet",t)
 	sun.light_color=Color("ffebce").lerp(Color("ffd3b3"),t)
@@ -624,7 +678,7 @@ func set_time(t:float):
 	sky_mat.set_shader_parameter("sonnenseite",towards)
 	sky_mat.set_shader_parameter("spaet",t)
 	for pool in ["wasser","becken","teich"]:materials[pool].set_shader_parameter("sonnenseite",towards)
-	for key in ["tropfen","fahrbahnfarbe","velours","zierleiste","uniformstoff","wurzelholz","instrumente","bordfunk","fenster","scheibe","stern","autoglas","lack","glasbuero","altglas","wasser","laub","halm","becken","teich","strahl"]:
+	for key in ["halle","tropfen","fahrbahnfarbe","velours","zierleiste","uniformstoff","handschuh","wurzelholz","instrumente","bordfunk","fenster","scheibe","stern","autoglas","lack","glasbuero","altglas","wasser","laub","halm","becken","teich","strahl"]:
 		if key in materials: materials[key].set_shader_parameter("spaet",t)
 	for key in PHOTOS:
 		if key in materials:materials[key].set_shader_parameter("spaet",t)

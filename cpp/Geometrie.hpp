@@ -50,10 +50,12 @@ struct Surface{
  vector<V> verts,norms;
  vector<C> cols;
  vector<UV> uv;
+ vector<UV> uv2; // optionale Lichtkoordinaten der bebauten Halle
  vector<int32_t> indices;
  void add(V p,V n,C c,UV t){ verts.push_back(p);norms.push_back(n);cols.push_back(c);uv.push_back(t); }
 };
-struct Rect{float x,z,w,d,top;};
+struct Rect{float x,z,w,d,top,radius=0.f;};
+static_assert(sizeof(Rect)==24);
 struct Tangent{float x,y,z,w;};
 // Für die Normalmaps wird pro Ecke eine orthonormale Tangente mit Vorzeichen
 // gespeichert. Die Materialgruppen behalten an UV-Nähten eigene Eckpunkte.
@@ -78,6 +80,7 @@ vector<Tangent> tangents(const Surface& s){
  return result;
 }
 bool pbrMat(const string& m){
+ if(m=="halle"||m=="uniformstoff"||m=="handschuh")return true;
  for(const char* x:{"asphalt","pflaster","stein","platte","rasen","klinker","kies","rinde","putz","stoff","leder","mosaik","beton","plattenweg","sandstein","holz","auflage","dach"})if(m==x)return true;
  return false;
 }
@@ -92,6 +95,9 @@ void place(const string& group,V p,float yaw=0,V scale={1,1,1}){copies[group].pu
 Model* mesh=nullptr;
 void model(string name){mesh=&scene[name];}
 void block(float x,float z,float w,float d,float top=50.f){bounds.push_back({x,z,w,d,top});}
+void roundBlock(float x,float z,float radius,float top=50.f){
+ bounds.push_back({x,z,2*radius,2*radius,top,radius});
+}
 void quad(V a,V b,V c,V d,C col,const string &mat="base",float u=1,float v=1,float offset=0,float t=0,float ao=1,V normal={}){
  auto &s=(*mesh)[mat];int i=(int)s.verts.size();
  V n=normal.length()>.5f?normal:(b-a).cross(d-a).unit();
@@ -129,7 +135,12 @@ void cuboid(V p,V dx,V dy,V dz,C c,const string& m="base",float texel=0,float ao
 }
 void box(V p,V size,C c,const string& m="base",float texel=0,float ao=.91f){cuboid(p,X*size.x,Y*size.y,Z*size.z,c,m,texel,ao);}
 void solid(V p,V size,C c,const string& m="base",float texel=0,float ao=.91f){box(p,size,c,m,texel,ao);block(p.x,p.z,size.x,size.z,p.y+.5f*size.y);}
+// Begehbare Flächen im Gebäude. Das Material "platte" kommt
+// auch an Fassaden vor und ist allein noch kein Höhenmerkmal.
+struct Floor { V center; float width,depth; };
+vector<Floor> flooring;
 void floorAt(float x,float z,float w,float d,C c,const string& m="base",float scale=1,float y=0){
+ if(m=="platte")flooring.push_back({{x,y,z},w,d});
  panel({x,y,z},X*w,-Z*d,c,m,w/scale,d/scale);
 }
 // Aus derselben Maßangabe entstehen die Farbe und das Sichtfeld des Verkehrs.
@@ -213,12 +224,12 @@ void saveWorld(const string& path){
  std::ofstream file(path,std::ios::binary);
  if(!file)throw std::runtime_error("Ausgabedatei nicht gefunden");
  auto count=[&](uint32_t n){file.write((char*)&n,4);};
- count(0x4e573033);count(bounds.size());arrayOut(file,bounds);
+ count(0x4e573035);count(bounds.size());arrayOut(file,bounds);
  count(scene.size());size_t tris=0;
  for(auto& [key,model]:scene){
   printString(file,key);count(model.size());size_t n=0;
   for(auto& [mat,s]:model){
-   if(mat=="lack"||mat=="autoglas"||mat=="velours"||mat=="zierleiste"||mat=="uniformstoff")polished(s);
+   if(mat=="lack"||mat=="autoglas"||mat=="velours"||mat=="zierleiste")polished(s);
    if(mat=="leder"||mat=="stoff"){
     float q=mat=="leder"?.157f:.267f;
     for(auto& uv:s.uv){uv.u*=q;uv.v*=q;}
@@ -226,8 +237,11 @@ void saveWorld(const string& path){
    if(!pbrMat(mat))index_surface(s);
    printString(file,mat);count(s.verts.size());count(s.indices.size());
    arrayOut(file,s.verts);arrayOut(file,s.norms);arrayOut(file,s.cols);arrayOut(file,s.uv);arrayOut(file,s.indices);
-   bool has=pbrMat(mat);count(has);
+   bool has=pbrMat(mat),aux=!s.uv2.empty();
+   if(aux&&s.uv2.size()!=s.verts.size())throw std::runtime_error("Lichtkoordinaten fehlen");
+   count(int(has)+2*int(aux));
    if(has)arrayOut(file,tangents(s));
+   if(aux)arrayOut(file,s.uv2);
    n+=s.indices.size()/3;
   }
   tris+=n;std::cout<<key<<" "<<n<<" tris, "<<model.size()<<" batches\n";

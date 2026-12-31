@@ -3,6 +3,8 @@ extends RefCounted
 # Controller. Eingaben aus Menüs werden nicht auf die Spielfigur übertragen.
 var device:=-1
 var preferred:=false
+var rumble:=1
+var feedback=preload("res://code/Resonanz.gd").new()
 var left:=Vector2.ZERO
 var right:=Vector2.ZERO
 var brake:=0.
@@ -12,11 +14,14 @@ var running:=false
 var crouched:=false
 var scan:=false
 var readout:=false
+var flank_time:=-1.
 var trigger_down:=false
 var held_aim:=false
 var nav_axis:=false
 
 func release(b):
+	flank_time=-1.
+	feedback.reset()
 	left=Vector2.ZERO
 	right=Vector2.ZERO
 	brake=0.
@@ -53,6 +58,14 @@ func move_axis(driving:bool)->Vector2:
 		return Vector2(steer,gas-brake)
 	var v=stick(left,.18,1.04)
 	return Vector2(v.x,-v.y)
+
+func mirror_button(g,dt:float):
+	if flank_time<.0:return
+	if not g.b.driving or g.display_mode!="spiel":flank_time=-1.;return
+	flank_time+=dt
+	if flank_time>.493:
+		flank_time=-1.
+		g.key_press(KEY_K)
 
 func update(b,dt:float):
 	if device<0:return
@@ -104,7 +117,11 @@ func event(g,e):
 		return
 	var button=e.button_index
 	if button==JOY_BUTTON_A:handbrake=e.pressed and g.b.driving and g.display_mode=="spiel"
-	if button==JOY_BUTTON_DPAD_LEFT:readout=e.pressed and not g.b.driving and g.display_mode=="spiel"
+	if button==JOY_BUTTON_DPAD_LEFT:
+		readout=e.pressed and not g.b.driving and g.display_mode=="spiel"
+		if not e.pressed:
+			if flank_time>=.0 and g.b.driving and g.display_mode=="spiel":g.key_press(KEY_N)
+			flank_time=-1.
 	if button==JOY_BUTTON_Y:scan=e.pressed and g.display_mode=="spiel"
 	if not e.pressed:return
 	if button==JOY_BUTTON_START:
@@ -133,7 +150,7 @@ func event(g,e):
 			JOY_BUTTON_LEFT_SHOULDER:g.key_press(KEY_1)
 			JOY_BUTTON_RIGHT_SHOULDER:g.key_press(KEY_2)
 			JOY_BUTTON_DPAD_DOWN:g.key_press(KEY_3)
-			JOY_BUTTON_DPAD_LEFT:g.key_press(KEY_N)
+			JOY_BUTTON_DPAD_LEFT:flank_time=.0
 			JOY_BUTTON_DPAD_RIGHT:g.key_press(KEY_G)
 			JOY_BUTTON_LEFT_STICK:g.key_press(KEY_T)
 			JOY_BUTTON_RIGHT_STICK:
@@ -142,7 +159,9 @@ func event(g,e):
 	else:
 		match button:
 			JOY_BUTTON_A:g.key_press(KEY_SPACE)
-			JOY_BUTTON_X:g.key_press(KEY_R)
+			JOY_BUTTON_X:
+				var door=g.kit.tool!=1 and g.b.entry.toggleable(g.b,g.s.traffic.nearby_car())
+				g.key_press(KEY_C if door else KEY_R)
 			JOY_BUTTON_B:g.key_press(KEY_T)
 			JOY_BUTTON_LEFT_STICK:
 				running=not running

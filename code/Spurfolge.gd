@@ -2,6 +2,13 @@ extends RefCounted
 
 # Rollgeometrie des Verkehrs. Die Radmitten kommen aus demselben
 # Blender-Modell wie die Achsen des selbst gefahrenen Wagens.
+const JOUNCE=preload("res://code/Federweg.gd")
+const ROAD=preload("res://code/Fahrgrund.gd")
+var contact:=PackedFloat32Array([0.,0.,0.,0.])
+var spring_pose:=Vector3.ZERO
+var spring_old:=Vector3.ZERO
+var spring_rate:=Vector3.ZERO
+var aligned:=false
 var hubs:Array
 var rear:float
 var base:float
@@ -133,6 +140,33 @@ func reset():
 	travel=0.
 	sine=0.
 	load_side=0.
+	aligned=false
+	spring_rate=Vector3.ZERO
+
+func sample_road(center:Vector2,direction:Vector2):
+	var side=Vector2(-direction.y,direction.x)
+	for i in 4:
+		var hub:Vector3=hubs[i]
+		contact[i]=ROAD.contact(center+side*hub.x-direction*hub.z)
+
+func rise(car,dt:float):
+	if not car.detail:
+		aligned=false
+		return
+	sample_road(car.pos,car.axis)
+	if car.tyres.active:
+		for i in 4:contact[i]-=car.tyres.sink[i]
+	var target=ROAD.seats(contact,base,hubs[2].x-hubs[0].x)
+	if not aligned:
+		spring_pose=target
+		spring_rate=Vector3.ZERO
+		aligned=true
+	spring_old=spring_pose
+	var count=clampi(ceili(dt*89.),1,10)
+	var h=dt/count
+	for j in count:
+		spring_rate+=((target-spring_pose)*111.-spring_rate*14.75)*h
+		spring_pose+=spring_rate*h
 
 func move(car,end:Vector2,v0:float,dt:float,nearby:bool):
 	# Der Mittelpunkt bleibt auf seiner Verkehrsspur. Die Hinterachse
@@ -148,7 +182,10 @@ func move(car,end:Vector2,v0:float,dt:float,nearby:bool):
 	car.pos=end
 	car.axis=direction
 	car.yaw=atan2(-direction.x,-direction.y)
-	if not nearby:return
+	if not nearby:
+		aligned=false
+		return
+	rise(car,dt)
 	var medium:=(direction+old).normalized()
 	sine=2.*sin(turn*.5)
 	travel=medium.dot(offset)
@@ -170,6 +207,7 @@ func suspend(target:Vector2,dt:float):
 # Auch nach einem Stoß rollen die Räder weiter. Sie bleiben beim
 # seitlichen Rutschen auf ihrem letzten Lenkwinkel.
 func coast(car,dt:float):
+	rise(car,dt)
 	load_side=0.
 	if not lean.is_zero_approx() or not rate.is_zero_approx():suspend(Vector2.ZERO,dt)
 	else:
@@ -204,22 +242,33 @@ func roll():
 		spin_step[j]=-sqrt(along*along+across*across)/radius
 		spin[j]=wrapf(spin[j]+spin_step[j],-PI,PI)
 
-func present(car,t:float):
+func present(car,t:float,center:=Vector2(INF,INF)):
+	if not is_finite(center.x):center=car.pos
 	if car.park and car.stationary:
-		car.park.show(car)
+		car.park.show(car,center)
 		return
 	if car.wheels.size()!=4 or not car.detail:return
 	var f=clampf(t,0.,1.)
-	var angle=old_lean.lerp(lean,f)
-	var z:float=angle.y+car.lean
-	car.model.rotation=Vector3(angle.x,car.model.rotation.y,z)
-	# Das Gehäuse darf wanken. Radaufstand und Radsturz bleiben dabei
-	# unabhängig von der Karosserie. Die Gegenrotation wirkt nur auf die Räder.
-	var upright=Basis.from_euler(Vector3(angle.x,0.,z)).transposed()
-	var offset=Vector3.UP*car.model.position.y
-	if car.shadow:car.shadow.transform=Transform3D(upright*car.footprint,-(upright*offset))
+	var heading:float=car.model.rotation.y
+	sample_road(center,Vector2(-sin(heading),-cos(heading)))
+	var surface=contact
+	if car.tyres.active:
+		surface=contact.duplicate()
+		for i in 4:
+			contact[i]-=car.tyres.sink[i]
+			car.wheels[i].set_instance_shader_parameter("achse",ROAD.axis(i,car.tyres.sink[i]))
+	var plane=spring_old.lerp(spring_pose,f) if aligned else ROAD.seats(contact,base,hubs[2].x-hubs[0].x)
+	var angle=old_lean.lerp(lean,f)+Vector2(plane.x,plane.z)
+	var smooth=JOUNCE.passive(car.key,hubs,contact,Vector3(angle.x,car.suspension+plane.y,angle.y+car.lean))
+	var local=Basis.from_euler(Vector3(smooth.x,.0,smooth.z))
+	var offset=JOUNCE.offset(local,smooth.y,hubs[0].y)
+	car.model.rotation=Vector3(smooth.x,heading,smooth.z)
+	car.model.position=Vector3(center.x,0.,center.y)+offset.rotated(Vector3.UP,heading)
+	# Die Achsen tragen die Räder weiter senkrecht zur Straße.
+	var upright=local.transposed()
+	if car.shadow:car.shadow.axle(surface,lerpf(last_steer[0],steer[0],f),lerpf(last_steer[2],steer[2],f))
 	for i in 4:
 		var yaw=lerpf(last_steer[i],steer[i],f)+(PI if i<2 else 0.)
 		var x=(spin[i]+spin_step[i]*(t-1.))*(-1. if i<2 else 1.)
 		var wheel=Basis.from_euler(Vector3(x,yaw,0.))
-		car.wheels[i].transform=Transform3D(upright*wheel,upright*(hubs[i]-offset))
+		car.wheels[i].transform=Transform3D(upright*wheel,upright*(hubs[i]+Vector3.UP*contact[i]-offset))

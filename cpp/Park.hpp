@@ -12,7 +12,7 @@ void circleBase(V a,float radius,float height,C col,string mat,int n=28){
 void fountain(V o){
  circleBase(o,5.,.465,stone,"platte",32);
  Garten::jets(o);
- for(int j=-4;j<=4;j++)block(o.x,o.z+j,sqrt(24.125-j*j)*2.02,1.08,.487);
+ roundBlock(o.x,o.z,5.,.465f+o.y);
  cyl(o+Y*.763,1.322,1.495,0x485b5b,28,"stahl");
  cyl(o+Y*1.318,.641,2.482,0x485d60,24,"stahl");
  for(int j=0;j<3;j++){
@@ -24,7 +24,7 @@ void fountain(V o){
    last=p;
   }
  }
- block(o.x,o.z,2.656,2.656);
+ roundBlock(o.x,o.z,1.327,3.98);
 }
 void parkway(float x,float z,float w,float d){
  C sand=0xe6cfab;
@@ -35,7 +35,7 @@ void bandstand(V o){
  for(int j=0;j<10;j++){
   V t=Z.yaw(j*tau/10),n=Z.yaw((j+1)*tau/10),p=o+t*3.826;
   cyl(p+Y*1.903,.093,3.713,0x254942,8,"stahl");
-  cyl(p+Y*.411,.153,.659,0x254942,12,"stahl");block(p.x,p.z,.295,.295);
+  cyl(p+Y*.411,.153,.659,0x254942,12,"stahl");roundBlock(p.x,p.z,.153,3.76);
   V a=o+t*4.538+Y*3.67,b=o+n*4.538+Y*3.67;
   rod(a,b,.163,.239,0x25544c,"stahl");
   tri(o+Y*5.387,a,b,0x3e7668,"stahl");
@@ -123,7 +123,7 @@ void park(){
  V t{-63,0,-145};
  circleBase(t,8.483,.198,0xb6b8af,"platte");
  Garten::pond(t);
- for(int i=-8;i<=8;i++)block(t.x,t.z+i,sqrt(71.-i*i)*2.,1.19);
+ roundBlock(t.x,t.z,8.483,1.);
  halte({-85,0,-125.726},X);
  signboard({-4.109,0,-123.587},X,12);
 }

@@ -194,7 +194,18 @@ func crash(rate:int):
 	check(g.savegame==before,"Gespeicherte Schicht bleibt erhalten")
 	check(truck.model.visible and truck.driver.visible and truck.pos.y<saved_z-.29,"Transporter rollt aus")
 	check(elapsed<1.84 and truck.stopped() and truck.braking and not truck.reverse,"Gebremst nach Stoß")
-	check(absf(truck.model.rotation.z)<.00041 and absf(truck.model.rotation.x)<.001 and absf(truck.model.position.y)<.0002,"Karosserie beruhigt sich")
+	# Ruhelage an den vier Radaufstandspunkten prüfen. Die Laderampe
+	# liegt etwas höher als der Fahrstreifen, die Karosserie darf sich neigen.
+	var hubs=g.k.flotte.hubs["4"]
+	var ground=PackedFloat32Array()
+	for hub in hubs:
+		var pos=truck.pos+b.right(truck.yaw)*hub.x-truck.axis*hub.z
+		ground.append(preload("res://code/Fahrgrund.gd").contact(pos))
+	var pitch=(ground[0]+ground[2]-ground[1]-ground[3])/(2.*(hubs[1].z-hubs[0].z))
+	var roll=(ground[2]+ground[3]-ground[1]-ground[0])/(2.*(hubs[2].x-hubs[0].x))
+	var rest=(ground[0]+ground[1]+ground[2]+ground[3])*.25
+	var delta=Vector3(truck.model.rotation.x-pitch,truck.model.position.y-rest,truck.model.rotation.z-roll)
+	check(absf(delta.z)<.00041 and absf(delta.x)<.001 and absf(delta.y)<.0002,"Karosserie beruhigt sich "+str(delta))
 	b.car_pos=b.STELLPLATZ
 	b.car_angle=-PI*.5
 	truck.align(Vector2(17.743,15.92),-.639)

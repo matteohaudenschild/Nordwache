@@ -1,6 +1,7 @@
 #pragma once
 #include "Geometrie.hpp"
 #include "Wachplatz.hpp"
+#include "Foyer.hpp"
 void bench(V p,V h){
  V v=Y.cross(h);
  place("bankholz",{p.x,.019,p.z},atan2(v.x,v.z));
@@ -9,44 +10,51 @@ void bench(V p,V h){
 }
 // Leichte Fassade aus versetzten Schichten. Die äußeren Sternfelder sind durchbrochen.
 void rotunda(){
- V o{-9,0,-7.5};const int n=48;
+ V o{-10.55,0,-7.085};constexpr int n=80;
+ // Die Fassade bekommt ein eigenes Raster. Änderungen an der Teilung
+ // dürfen weder die Bäume noch parkende Fahrzeuge der Stadt versetzen.
+ auto next=rng;
+ next.discard(48*7);
+ constexpr float screen=11.63,glass=11.017,top=10.72;
+ const float step=(17.05f-.44f)/18;
  auto r=[&](int i,float radius){return o+V(sin(tau*i/n),0,cos(tau*i/n))*radius;};
- cyl(o+Y*.22,9.45,.46,stone,n,"stein");
- cyl(o+Y*8.6,8.94,16.9,0x112f40,n);
- cyl(o+Y*18.7,8.57,3.0,0x283c51,n);
+ cyl(o+Y*.22,11.511,.46,stone,n,"stein");
+ cyl(o+Y*8.6,10.85,16.9,0x112f40,n);
+ cyl(o+Y*18.7,10.66,3.0,0x283c51,n);
  for(int i=0;i<n;i++){
-  V a=r(i,9.12),b=r(i+1,9.12),q=r(i,9.72),t=r(i+1,9.72);
+  V a=r(i,glass),b=r(i+1,glass),q=r(i,screen),t=r(i+1,screen);
   for(int j=0;j<5;j++){
    V y=Y*(.36+j*3.35);
    quad(a+y,b+y,b+y+Y*3.35,a+y+Y*3.35,C(j==4?0x4b89ad:0x387494)*randomf(.87,1.07),"fenster");
   }
   rod(a,a+Y*17.14,.067,.067,0x82919c);
-  V c=r(i,8.64),d=r(i+1,8.64);
+  V c=r(i,top),d=r(i+1,top);
   quad(c+Y*17,d+Y*17,d+Y*20,c+Y*20,C(0x418ec4)*randomf(.92,1.03),"fenster");
   rod(c+Y*17,c+Y*20,.072,.072,0x90a7b3);
-  quad(q+Y*.44,t+Y*.44,t+Y*17.05,q+Y*17.05,C(0xe4ebe6)*randomf(.94,1.04),"stern",1,13,0,0,.84);
-  rod(q+Y*.37,q+Y*17.15,.058,.058,0xccd0ce,"stahl");
-  for(float y:{.48f,4.27f,8.12f,11.95f,15.77f,17.1f})rod(q+Y*y,t+Y*y,.08,.066,metal,"stahl");
+  quad(q+Y*.44,t+Y*.44,t+Y*17.05,q+Y*17.05,C(0xe6e9e7)*randomf(.97,1.012),"stern",1,18,0,0,.926);
+  if(i%2==0)rod(q+Y*.37,q+Y*17.15,.038,.039,0xccd0ce,"stahl");
+  for(int j=0;j<=18;j+=3){
+   float y=.44f+step*j;
+   rod(q+Y*y,t+Y*y,.038,.039,milk,"stahl");
+   if(i%4==0)rod(q+Y*y,a+Y*(y+.017),.051,.086,steel,"stahl");
+  }
   if(i%2==0){
-   rod(c+Y*18.78,r(i,9.47)+Y*19.98,.12,.08,iron);
+   rod(c+Y*18.78,r(i,11.43)+Y*19.98,.12,.08,iron);
    rod(q+Y*17,q+Y*17.79,.036,.036,metal);
   }
   for(float y:{17.36f,17.79f})rod(q+Y*y,t+Y*y,.043,.043,metal,"stahl");
-  V l=r(i,9.42),h=r(i+1,9.42);
-  if(i%2==0)for(int j=0;j<=4;j++){
-   V f=(l+(h-l)*(j*.2f));rod(f+Y*19.96,f+(o-f)*.12+Y*19.96,.11,.08,steel);
+  V l=r(i,11.47),h=r(i+1,11.47);
+  for(int j=0;j<3;j++){
+   V f=(l+(h-l)*(j/3.f));rod(f+Y*19.96,f+(o-f)*.12+Y*19.96,.11,.08,steel);
   }
   rod(l+Y*19.99,h+Y*19.99,.16,.29,milk,"stahl");
  }
- for(float y:{3.72f,7.07f,10.42f,13.77f,17.12f})cyl(o+Y*y,9.23,.23,iron,n);
- cyl(o+Y*17.04,9.77,.16,milk,n,"stahl");cyl(o+Y*20.01,8.81,.27,metal,n,"stahl");
- cyl(o+Y*20.19,8.65,.18,0xe3e6e5,n);
- // Gestaffelte, eng an der Rundung anliegende Kollisionsflächen
- for(int i=-9;i<=9;i++){
-  float width=2*sqrt(9.68f*9.68f-i*i);
-  block(o.x,o.z+i,width,1.04);
- }
- spot(o.x,o.z,28,28,.98);
+ for(float y:{3.72f,7.07f,10.42f,13.77f,17.12f})cyl(o+Y*y,11.093,.23,iron,n);
+ cyl(o+Y*17.04,11.667,.16,milk,n,"stahl");cyl(o+Y*20.01,10.944,.27,metal,n,"stahl");
+ cyl(o+Y*20.19,10.782,.18,0xe3e6e5,n);
+ rng=next;
+ roundBlock(o.x,o.z,screen+.019f,20.28f);
+ spot(o.x,o.z,31,31,.98);
 }
 void reception(){
  // Hinterbau und Sockel. Der Empfang im Erdgeschoss kann betreten werden.
@@ -106,18 +114,8 @@ void reception(){
   box({x,1.31,-.86},{.05,2.62,1.61},0x9cbec7,"scheibe");
   box({x,1.31,-1.69},{.105,2.62,.105},steel);
  }
- box({8.22,3.59,-2.91},{12.7,.18,6.11},0xd3cebf);
- floorAt(8.35,-3,12.3,6,0xe5e2d5,"platte",2.4,.022);
- for(float x=3;x<14;x+=1.55f)for(float z:{-1.6f,-4.25f})cyl({x,3.47,z},.14,.07,0xffe6bc,12,"licht");
- solid({7,.52,-3.72},{5.45,1.04,1.2},0x956c49,"stein",2.5);
- box({7,1.06,-3.72},{5.63,.105,1.3},0xebdec7);
- for(int i=0;i<16;i++)box({4.55f+i*.321f,.59,-3.095},{.05,.88,.062},0x775642);
- panel({7,.643,-3.05},X*.735,Y*.735,white,"wappen");
- panel({7,2.25,-5.985},X*7.9,Y*1.32,white,"botschaft");
- box({5.5,1.37,-3.9},{.69,.42,.071},coal);
- box({5.5,1.195,-3.9},{.085,.211,.075},steel);
- bench({13.62,.46,-2.98},Z);
- spot(7,-3.72,9.1,2.5);
+ Foyer::build();
+ model("botschaft");
 }
 void fence(V a,V b,bool bars=true){
  V h=(b-a).unit(),w=h.cross(Y);
@@ -153,7 +151,7 @@ void sliding(const string& name,float width,bool pedestrian){
 void bollard(float x,float z){
  cyl({x,.425,z},.109,.85,0x536273,12,"stahl");
  cyl({x,.82,z},.116,.105,metal,12,"stahl");cyl({x,.71,z},.112,.067,0xe35243,12,"licht");
- block(x,z,.215,.215);spot(x,z,.9,.9,.92);
+ roundBlock(x,z,.113, .853);spot(x,z,.9,.9,.92);
 }
 void reader(float x,float z,float a){
  V p{x,0,z},f=Z.yaw(a),h=X.yaw(a);
@@ -225,14 +223,14 @@ void forecourt(){
  cyl({.93,.222,6.217},.336,.45,stone);
  cyl({.93,5.082,6.217},.058,10.16,metal,16,"stahl");
  ball({.93,10.16,6.217},{.108,.108,.108},gold);
- block(.93,6.217,.39,.39);
+ roundBlock(.93,6.217,.336,10.19);
  reader(-21.46,3.53,.4f);reader(1.385,-20.47,pi);reader(22.7,-8.6f,-pi*.48f);
  reader(-20.32,13.13,0);
- bench({-8.8,.462,4.145},X);
+ bench({-12.932,.462,5.291},X);
  // Virtueller Wartungsschrank und Leuchte
- solid({-19.737,.69,-14.5},{1.24,1.38,.58},0x6a807c,"stahl");
- for(float x:{-20.029f,-19.45f})box({x,.72,-14.804},{.55,1.22,.056},0x8d9997);
- for(int i=0;i<5;i++)box({-20,.364f+i*.057f,-14.841},{.398,.024,.021},iron);
+ solid({-20.377,.69,-14.97},{1.24,1.38,.58},0x6a807c,"stahl");
+ for(float x:{-20.669f,-20.09f})box({x,.72,-15.274},{.55,1.22,.056},0x8d9997);
+ for(int i=0;i<5;i++)box({-20.64,.364f+i*.057f,-15.311},{.398,.024,.021},iron);
  sliding("fuss",2.812,true);sliding("zufahrt",6.64,false);
  model("flagge");
  for(int i=0;i<24;i++)for(int j=0;j<7;j++){

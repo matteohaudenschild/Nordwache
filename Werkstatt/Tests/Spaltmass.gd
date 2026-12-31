@@ -25,18 +25,23 @@ func sedan():
 		var pos=data[Mesh.ARRAY_VERTEX]
 		var type=data[Mesh.ARRAY_TEX_UV2]
 		var ids=data[Mesh.ARRAY_INDEX]
-		var rings=[0,0]
+		var rings=[0,0,0,0]
+		var centers=k.flotte.hubs["2"]
 		var corners=PackedVector3Array()
 		corners.resize(ids.size())
 		for j in ids.size():
 			var index=ids[j]
 			var v=pos[index]
 			corners[j]=v*100.
-			if absf(v.x)>.626 and v.y<.611 and type[index].x==4.:
-				rings[int(v.x>.0)]+=1
+			# Chrom ist auch an Türschweller, Griff und Scharnier verbaut.
+			# Jeden der vier Radkästen um die gemessene Nabe abtasten.
+			if type[index].x==4.:
+				for w in 4:
+					var v0:Vector3=v-centers[w]
+					if absf(v0.x)<.17 and v0.y*v0.y+v0.z*v0.z<.31*.31:rings[w]+=1
 		var parked=name in ["parknah2","parkauto2"]
-		for count in rings:
-			check(count>500 if parked else count==0,name+" Felgen und Bremsen am richtigen Bauteil")
+		for w in 4:
+			check(rings[w]>500 if parked else rings[w]==0,name+" Felgen und Bremsen an Nabe "+str(w)+" · "+str(rings))
 		if parked:continue
 		var tree=TriangleMesh.new()
 		tree.create_from_faces(corners)
@@ -133,7 +138,7 @@ func sample(key:String):
 		var label="Fahrzeug "+key+" bei "+str(dist)+" Metern"
 		check(values.min()>.034,label+" durchgehende Kontur")
 		check(span<.34,label+" ruhiger Verlauf")
-		check(total.max()-total.min()<.681,label+" konstante Deckung")
+		check(total.max()-total.min()<.54,label+" konstante Deckung")
 		report+=("%s %.1f m %.4f-%0.4f · Fläche %0.3f-%0.3f · Ziel %.3f\n"%[key,dist,values.min(),values.max(),total.min(),total.max(),.0053/px])
 
 	sample_car.queue_free()

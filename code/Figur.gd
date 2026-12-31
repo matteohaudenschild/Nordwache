@@ -1,4 +1,17 @@
 extends Node3D
+const ROAD=preload("res://code/Fahrgrund.gd")
+const SEAT=preload("res://code/Sitz.gd")
+var fabric:ShaderMaterial
+var emerging:=false
+var sitting:=.0:
+	set(value):
+		if outfit and nr in [1,3] and (value>.0)!=(sitting>.0):
+			if value>.0 and not fabric:
+				fabric=outfit.look_material(1).duplicate()
+				fabric.set_shader_parameter("polster",SEAT.limit(scale))
+			outfit.actor.set_surface_override_material(1,fabric if value>.0 else null)
+		sitting=value
+const GAIT=preload("res://code/Schritt.gd")
 var torso:MeshInstance3D
 var legs=[]
 var arms=[]
@@ -23,7 +36,18 @@ var outfit:Node3D
 var last_motion:=0.
 var close_view:=false
 var wave_state:=0.
+var reply:=.0
+const ANSWER=1.86
+func set_reply(value:float):
+	reply=value
+	if outfit and outfit.mic:outfit.mic.set_shader_parameter("sende",float(value>.0))
+
+func respond():
+	if dead or nr!=0:return
+	set_reply(ANSWER)
+	last_pose=-1.
 var world
+var style:=0
 var pose_time:=0.
 var last_pose:=-1.
 func prepare_outfit():
@@ -31,12 +55,14 @@ func prepare_outfit():
 	outfit=preload("res://code/Darsteller.gd").new()
 	outfit.visible=false
 	add_child(outfit)
-	outfit.create(world,nr)
+	outfit.create(world,nr,style)
+	outfit.grounding=true
+	if reply>.0:set_reply(reply)
 
 func lod(eye:Vector2):
 	if not visible:return
 	var d=flat().distance_squared_to(eye)
-	var near=d<(625. if close_view else 484.)
+	var near=sitting>.0 or d<(625. if close_view else 484.)
 	var quality:int=world.detail_level
 	var mult=[.71,1.,1.395][quality]
 	var current=outfit.tier if outfit else 0
@@ -56,17 +82,27 @@ func lod(eye:Vector2):
 	for m in legs+arms:m.visible=not near
 	rig()
 func rig():
-	if not close_view:return
-	if not dead and stagger<=0. and last_pose>=0.:
-		var step=(.023 if stride>.04 or wave_state>0. else .049) if outfit.tier==0 else (.043 if outfit.tier==1 else .068)
+	if not close_view or emerging:return
+	if not dead and stagger<=0. and last_pose>=0. and (sitting==.0 or sitting==1.):
+		var step=(.011 if stride>.04 or wave_state>0. else .028) if outfit.tier==0 else (.028 if outfit.tier==1 else .049)
 		if pose_time-last_pose<step:return
 	last_pose=pose_time
 	outfit.animate(gait,stride,breath,wave_state,panic,recoil,smoothstep(0.,.782,fall_time))
+	if reply>.0 and not dead and stagger<=.0:
+		var t=ANSWER-reply
+		var nod=sin(PI*smoothstep(.046,.469,t))-.286*sin(PI*smoothstep(.469,.795,t))
+		var q=outfit.get_bone_pose_rotation(4)
+		outfit.set_bone_pose_rotation(4,q*Quaternion(Vector3.RIGHT,nod*.146))
+	if sitting>.0:SEAT.pose(outfit,sitting,smoothstep(.0,.782,fall_time))
 func restore():
+	if reply>.0:set_reply(.0)
+	sitting=.0
+	wave_state=.0
+	last_pose=-1.
 	vitality=100.
 	rotation.x=0.
 	rotation.z=0.
-	position.y=0.
+	position.y=ROAD.level(flat())
 	dead=false
 	recoil=0.
 	panic=0.
@@ -82,6 +118,7 @@ func restore():
 	stride=0.
 	update(.016)
 func harm(lost:int,from:Vector3,player):
+	if reply>.0:set_reply(.0)
 	if dead:return
 	vitality=maxf(0.,vitality-lost)
 	recoil=1.
@@ -99,7 +136,7 @@ func harm(lost:int,from:Vector3,player):
 			break
 	facing=atan2(away.x,away.y)
 func reaction(dt:float):
-	if at_rest:return
+	if at_rest or emerging:return
 	stagger=maxf(0.,stagger-dt)
 	panic=maxf(0.,panic-dt)
 	recoil=move_toward(recoil,0.,dt*3.1)
@@ -110,11 +147,17 @@ func reaction(dt:float):
 	fall_time+=dt
 	var t=clampf(fall_time/.792,0.,1.)
 	var u=t*t*(3.-2.*t)
+	if sitting>.0:
+		rotation.x=.0
+		rotation.z=.0
+		rig()
+		if fall_time>1.3:at_rest=true
+		return
 	var bounce=.031*exp(-20.*maxf(0.,fall_time-.735))*maxf(0.,sin((fall_time-.735)*39.))
 	rotation.y=lerp_angle(rotation.y,facing,1.-exp(-dt*12.))
 	rotation.x=u*PI*.5+bounce
 	rotation.z=arm_side*.086*u
-	position.y=.155*u
+	position.y=ROAD.level(flat())+.155*u
 	shadow.visible=t<.44
 	torso.rotation=Vector3(-.072*sin(t*PI),.099*arm_side*u,arm_side*.032*u)
 	for i in 2:
@@ -127,7 +170,8 @@ func reaction(dt:float):
 # Treffervolumen der animierten Figur im lokalen Koordinatensystem.
 func impact(a:Vector3,z:Vector3,extra:float)->Variant:
 	if not visible:return null
-	var basis_inv=global_transform.affine_inverse()
+	var frame=outfit.global_transform if emerging else global_transform
+	var basis_inv=frame.affine_inverse()
 	var p=basis_inv*a
 	var q=basis_inv*z
 	var best:Variant=null
@@ -140,6 +184,7 @@ func impact(a:Vector3,z:Vector3,extra:float)->Variant:
 		var hip=Vector3(x*.107,.893,0)
 		spans.append([base,base-arms[i].basis.y*.557,.086])
 		spans.append([hip,hip-legs[i].basis.y*.796,.112])
+	if (sitting>.0 or emerging) and outfit:spans=SEAT.spans(outfit)
 	for pair in spans:
 		var pts=Geometry3D.get_closest_points_between_segments(p,q,pair[0],pair[1])
 		var rr=pair[2]+extra
@@ -148,13 +193,13 @@ func impact(a:Vector3,z:Vector3,extra:float)->Variant:
 		var d=maxf(.0,pts[0].distance_to(p)-sqrt(maxf(.0,rr*rr-d2)))
 		if d<dd:
 			dd=d
-			best=global_transform*(p+p.direction_to(q)*d)
+			best=frame*(p+p.direction_to(q)*d)
 	return best
 
 func build(k,id:int,p:Vector2,a:=0.):
 	world=k
 	nr=id
-	position=Vector3(p.x,0,p.y)
+	position=Vector3(p.x,ROAD.level(p),p.y)
 	rotation.y=a
 	torso=k.put("figur"+str(id),Vector3.ZERO,0.,self)
 	shadow=k.put("schatten",Vector3.ZERO,0.,self)
@@ -172,13 +217,17 @@ func flat() -> Vector2:
 
 func set_flat(p:Vector2):
 	if dead:return
-	position=Vector3(p.x,0,p.y)
+	position=Vector3(p.x,ROAD.level(p),p.y)
 
 func update(dt:float,moved:=0.,wave:=0.):
 	if dead:return
+	if reply>.0:
+		reply=maxf(.0,reply-dt)
+		if reply<=.0:set_reply(.0)
 	pose_time+=dt
-	stride=lerpf(stride,clampf(moved*10./maxf(.001,dt),0.,1.),1.-exp(-dt*15.))
-	gait+=moved*4.68
+	stride=lerpf(stride,clampf(absf(moved)*10./maxf(.001,dt),0.,1.),1.-exp(-dt*15.))
+	var cycle=lerpf(GAIT.WALK,GAIT.RUN,minf(1.,panic))*GAIT.SCALE[nr]*scale.z
+	gait+=TAU*moved/cycle
 	breath+=dt*2.39
 	var lift=sin(breath)*.004+absf(sin(gait))*.026*stride
 	torso.position.y=lift

@@ -1,6 +1,7 @@
 extends RefCounted
 # Gleiche Bilddaten und Modelle werden für alle Straßenzüge gemeinsam benutzt.
 const TILES=preload("res://code/Krone.gdshader")
+const LEAVES=preload("res://code/Baumlaub.gdshader")
 const CANOPY=preload("res://code/Blaetter.gdshader")
 const FURNITURE=preload("res://code/Mobiliar.gdshader")
 const LIMITS={
@@ -11,13 +12,13 @@ var materials: Array[ShaderMaterial]=[]
 var crowns: Array=[]
 var long_rows: Dictionary={}
 var furniture: Array=[]
-# Silhouetten aus den Alpha-Masken aller acht Blickrichtungen pro Art.
+# Silhouetten aus den Alpha-Masken aller zwölf Blickrichtungen pro Art.
 # Jede Zeile enthält die maximale halbe Breite beider Nachbarstreifen in
 # Hundertsteln des Bildes. Zwei Prozent Rand schützen die Mipmaps.
 const WIDTHS={
-	"buche":[2,17,21,26,30,31,31,30,30,29,20,14,4,4,4,5,5],
-	"platane":[11,24,30,32,35,38,38,38,38,36,36,31,30,20,5,5,5],
-	"ginkgo":[5,10,11,15,21,21,21,25,25,25,22,22,22,12,4,4,4]}
+	"buche":[2,13,19,24,30,33,33,33,32,31,25,19,3,3,4,6,6],
+	"platane":[2,25,32,36,40,43,43,43,41,41,41,37,33,16,4,6,6],
+	"ginkgo":[2,8,13,14,18,21,21,22,26,26,25,25,23,16,4,4,4]}
 func canopy(kind:String,mat:Material)->ArrayMesh:
 	var width=WIDTHS[kind]
 	var shape=ArrayMesh.new()
@@ -28,7 +29,7 @@ func canopy(kind:String,mat:Material)->ArrayMesh:
 		var v=float(i)/(width.size()-1)
 		for edge in [-1.,1.]:
 			var x=width[i]*.01*edge
-			pts.append(Vector3(x*12.,11.81-12.*v,0.))
+			pts.append(Vector3(x*13.,12.65-13.*v,0.))
 			tex.append(Vector2(.5+x,v))
 		if i>0:
 			var j=2*i
@@ -63,7 +64,11 @@ func setup(k)->bool:
 		var leaf=f.get_32()!=0
 		var plant=f.get_32()!=0
 		var mat=ShaderMaterial.new()
-		mat.shader=CANOPY if leaf else FURNITURE
+		var avenue_tree=(base.begins_with("ginkgo-tree") or base.begins_with("plane-tree") or base.begins_with("european-beech"))
+		mat.shader=LEAVES if leaf and avenue_tree else (CANOPY if leaf else FURNITURE)
+		if leaf and avenue_tree:
+			mat.set_shader_parameter("gold",base.begins_with("ginkgo-tree"))
+			if normal in maps:mat.set_shader_parameter("relief",maps[normal])
 		if base in maps:mat.set_shader_parameter("farbe",maps[base])
 		if not leaf:
 			if normal in maps:
@@ -71,7 +76,7 @@ func setup(k)->bool:
 				mat.set_shader_parameter("struktur",true)
 			if arm in maps:mat.set_shader_parameter("kombi",maps[arm])
 			mat.set_shader_parameter("rinde",plant)
-		if leaf and base.begins_with("ginkgo-tree"):mat.set_shader_parameter("laubton",Vector3(.548,.707,.74))
+			mat.set_shader_parameter("stamm",avenue_tree)
 		materials.append(mat)
 	var count=f.get_32()
 	for j in count:
@@ -98,6 +103,7 @@ func setup(k)->bool:
 	for kind in ["platane","buche","ginkgo"]:
 		var mat=ShaderMaterial.new()
 		mat.shader=TILES
+		mat.set_shader_parameter("amber",float(kind=="ginkgo"))
 		mat.set_shader_parameter("farbe",load("res://art/krone_"+kind+".png"))
 		k.meshes[kind+"_silhouette"]=canopy(kind,mat)
 		materials.append(mat)
@@ -112,7 +118,7 @@ func avenue(k,rows:Array,kind:String):
 		var tree=k.put(id)
 		tree.layers=2
 		tree.transform=tf
-		tree.custom_aabb=AABB(Vector3(-4.9,-.35,-4.9),Vector3(9.8,11.98,9.8))
+		tree.custom_aabb=AABB(Vector3(-5.41,-.35,-5.41),Vector3(10.82,11.98,10.82))
 		tree.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		crowns.append(tree)
 		var sector=Vector2i(floori((p.x+50.)/100.),floori((p.z+30.)/100.))
@@ -147,11 +153,13 @@ func scatter(k,key:String,rows:Array):
 		furniture.append([group,LIMITS[key]])
 
 func detail(level:int):
-	var edge=[12.48,18.64,30.52][level]
+	var edge=[10.26,14.73,24.85][level]
 	for tree in crowns:tree.visibility_range_end=edge
 	for mat in materials:
-		if mat.shader==TILES:
+		if mat.shader in [TILES,LEAVES,FURNITURE]:
 			mat.set_shader_parameter("abstand",edge)
+			mat.set_shader_parameter("uebergang",[2.829,4.158,6.123][level])
+		if mat.shader==TILES:
 			mat.set_shader_parameter("limit",[126.,152.,175.][level])
 	for p in furniture:p[0].visibility_range_end=p[1]*[.73,1.,1.395][level]
 
@@ -159,4 +167,4 @@ func weather(night:float,rain:bool):
 	for mat in materials:
 		mat.set_shader_parameter("spaet",night)
 		mat.set_shader_parameter("regen",float(rain))
-		if mat.shader==CANOPY:mat.set_shader_parameter("wind",.027 if rain else .014)
+		if mat.shader==CANOPY or mat.shader==LEAVES:mat.set_shader_parameter("wind",.027 if rain else .014)

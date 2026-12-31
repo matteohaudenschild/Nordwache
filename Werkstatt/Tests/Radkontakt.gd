@@ -53,6 +53,7 @@ func wall(key:String,tilt:float,signum:float,angle:float,full:bool):
 	for j in 362:
 		var pos=b.car_pos
 		var yaw=b.car_angle
+		var prior:Vector2=b.motor.drive_unit.speed_delta
 		b.step(1./r)
 		var tip=K.reach(b.right(b.car_angle),b.forward(b.car_angle),b.motor.half_width,b.motor.half_length,b.motor.radii,Vector2.RIGHT)
 		nearest=minf(nearest,WALL.position.x-b.car_pos.x-tip)
@@ -71,7 +72,12 @@ func wall(key:String,tilt:float,signum:float,angle:float,full:bool):
 			var f:Vector2=(dirs[i]+side).normalized().orthogonal()
 			var used=angle_difference(angles[i],a)
 			var covered:float=(p-positions[i]).dot(f)
-			var slip=absf(used*b.motor.radius+covered)*r
+			# Die angetriebene Vorderachse läuft um das Integral ihres
+			# Umfangsschlupfs weiter, die Hinterräder rollen frei.
+			var drive=.0
+			if i%2==0 and b.motor.drive_unit.pull>.0:
+				drive=.5*(prior[i>>1]+b.motor.drive_unit.speed_delta[i>>1])*signum/r
+			var slip=absf(used*b.motor.radius+covered+drive)*r
 			if hard==0:before=maxf(before,slip)
 			if slip>worst:
 				worst=slip

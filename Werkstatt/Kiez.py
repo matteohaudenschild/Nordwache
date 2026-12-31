@@ -7,9 +7,9 @@ import numpy as np
 work,project=[Path(v) for v in sys.argv[sys.argv.index('--')+1:][:2]]
 directory=work/'Bauformen'
 items=[
-  ('platane','plane-tree_2',.504),
-  ('buche','european-beech_2',.443),
-  ('ginkgo','ginkgo-tree_2',.84),
+  ('platane','plane-tree_1',.504),
+  ('buche','european-beech_1',.443),
+  ('ginkgo','ginkgo-tree_1',.84),
   ('bankholz','park-bench_1',(1.18,.953,.89)),
   ('stand','bike-rack_1',1),
   ('fahrrad','city-bicycle_2',1),
@@ -37,6 +37,70 @@ def pack_image(doc,info):
         assert Path(p).name==p and p.endswith('.png')
         images[p]=(directory/p).read_bytes()
     return p
+def crown_light(data,alpha_file,leaf):
+    # Die Dichte berücksichtigt die ausgeschnittenen Blätter. Ein Polygon
+    # wirft nur an den tatsächlich belegten Stellen Schatten.
+    points=data[:,:3]
+    scale=8.
+    size=112
+    center=np.array([56.,5.,56.],dtype='f4')
+    if leaf:
+        image=bpy.data.images.load(str(directory/alpha_file),check_existing=True)
+        w,h=image.size
+        rgba=np.empty(w*h*4,'f4')
+        image.pixels.foreach_get(rgba)
+        alpha=rgba.reshape(h,w,4)[::-1,:,3]
+        grid=np.zeros((size,size,size),'f4')
+        triangles=points.reshape(-1,3,3)
+        coords=data[:,10:12].reshape(-1,3,2)
+        da=triangles[:,1]-triangles[:,0]
+        db=triangles[:,2]-triangles[:,0]
+        side=12
+        units=.5*np.linalg.norm(np.cross(da,db),axis=1)*scale**2/side**2
+        for a,b in np.ndindex(side,side):
+            u=(a+.5)/side
+            v=(b+.5)/side
+            u,v=1.-np.sqrt(u),v*np.sqrt(u)
+            weights=[1.-u-v,u,v]
+            uv=np.einsum('t,vtj->vj',np.asarray(weights,'f4'),coords)
+            occupied=alpha[(uv[:,1]*h).astype(int)%h,(uv[:,0]*w).astype(int)%w]>.4
+            xyz=triangles[:,0]+u*da+v*db
+            index=(xyz*scale+center).astype(int)
+            np.add.at(grid,tuple(index[occupied].T),units[occupied])
+        def soften(field):
+            for j in range(3):
+                field=(np.roll(field,-1,j)+np.roll(field,1,j)+2.*field)*.25
+            return field
+        fine=soften(soften(grid))
+        broad=fine.copy()
+        for _ in range(7):broad=soften(broad)
+        crown_light.density=fine,broad
+    fine,broad=crown_light.density
+    # Lichtdurchlass oberhalb und von den vier Himmelsrichtungen. Die
+    # Samples liegen im Modellraum, daher dreht das Feld mit dem Baum.
+    p,idx=np.unique(points,axis=0,return_inverse=True)
+    loc=p*scale+center
+    def sun(x,y,z):
+        ray=np.array([x,y,z],'f4')
+        ray/=np.linalg.norm(ray)
+        amount=np.zeros(len(loc),'f4')
+        for d in range(2,65,2):
+            q=(loc+ray*d).astype(np.int32)
+            q=np.minimum(np.maximum(q,0),size-1)
+            rho=fine if d<12 else broad
+            amount+=rho[q[:,0],q[:,1],q[:,2]]
+        return np.exp(-.913*amount)
+    light=np.stack([sun(1,.75,0),sun(-1,.75,0),sun(0,.75,1),sun(0,.75,-1)],axis=1)
+    sky=.581*light.mean(axis=1)+.419*sun(0,1,0)
+    if leaf:
+        data[:,12:16]=light[idx]
+        data[:,16]=sky[idx]
+        data[:,17]=np.clip(.76+(points[:,1]-5.)*.064,.52,1.)
+    else:
+        # Am Stamm unter der Krone fehlen weite Teile des Himmels.
+        data[:,12:15]*=(.673+.322*sky[idx,None])
+    print("LICHT",len(p),np.round(np.percentile(sky,[2,25,50,91]),2))
+
 def read_geo(tag,key,scale):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     file=directory/(key+'.gltf')
@@ -82,7 +146,7 @@ def read_geo(tag,key,scale):
             info=meta.get('pbrMetallicRoughness',{})
             color=pack_image(doc,info.get('baseColorTexture'))
             leaf=meta.get('alphaMode')=='MASK'
-            normal=pack_image(doc,None if leaf else meta.get('normalTexture'))
+            normal=pack_image(doc,meta.get('normalTexture'))
             orm=pack_image(doc,None if leaf else info.get('metallicRoughnessTexture'))
             desc=(color,normal,orm,leaf,flora)
             label=str(materials.setdefault(desc,len(materials)))
@@ -100,8 +164,6 @@ def read_geo(tag,key,scale):
                 outer/=np.maximum(1.e-5,np.linalg.norm(outer,axis=1))[:,None]
                 mix=outer*.86+data[:,3:6]*.205+np.array([0.,.39,0.])
                 data[:,3:6]=mix/np.maximum(1.e-5,np.linalg.norm(mix,axis=1))[:,None]
-                data[:,12:15]*=np.array([1.13,1.31,1.11]) if tag!='ginkgo' else np.array([.76,.942,.67])
-                data[:,15]=np.clip(.806+(.042*(data[:,1]-5.))+.11*(outer[:,1]),.41,1.)
             surfaces.setdefault(label,[]).append(data)
     packed=[]
     for name,pieces in surfaces.items():
@@ -113,6 +175,16 @@ def read_geo(tag,key,scale):
         verts=data[first[order]].astype('<f4')
         faces=np.argsort(order)[inverse].reshape(-1,3)[:,[0,2,1]].astype('<i4')
         packed.append((int(name),verts,faces))
+    if tag in ['platane','buche','ginkgo']:
+        catalog=list(materials)
+        for mat,verts,faces in sorted(packed,key=lambda x:not catalog[x[0]][3]):
+            key=catalog[mat]
+            if key[3]:
+                entries=verts[faces.reshape(-1)].copy()
+                crown_light(entries,key[0],True)
+                verts[faces.reshape(-1)]=entries
+            else:
+                crown_light(verts,None,False)
     objects[tag]=packed
     print('KIEZ',tag,len(packed),sum(t[2].shape[0] for t in packed))
 for item in items:read_geo(*item)

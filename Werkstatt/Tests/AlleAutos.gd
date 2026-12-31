@@ -1,4 +1,5 @@
 extends SceneTree
+const LABEL=preload("res://code/Kennzeichen.gd")
 var g
 var b
 var s
@@ -51,6 +52,9 @@ func attempt(car):
 	if not b.driving or t.active!=car:
 		errors.append("Übernahme "+str(car.serial)+" "+str(car.pos))
 		return
+	var id=LABEL.SERVICE if car==t.selection else LABEL.label(LABEL.digits(car.serial))
+	if b.body.get_surface_override_material(0)!=car.finish.body or car.finish.registration!=id:
+		errors.append("Fahrzeugkennung nach Übernahme "+str(car.serial))
 	active+=1
 	var before=b.car_pos
 	b.commands=Vector2.ZERO

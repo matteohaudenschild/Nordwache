@@ -99,7 +99,7 @@ func geometry(name:String,model:int):
 		var kind=roundi(ids[i].x)
 		if kind==23:holds+=1
 		if kind==24:markers+=1
-		if kind!=25 or colors[i].r>.155:continue
+		if kind!=25 or colors[i].r>.155 or pos[i].z>0.:continue
 		var start:=Vector2(pos[i].x-sweep[i].x,sweep[i].y)
 		var prior:=shape(row,pos[i].x,pos[i].y-row[0])
 		pivots[sweep[i].x]=true

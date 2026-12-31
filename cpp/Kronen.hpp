@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <stdexcept>
 // Schatten und Blätter für die Ferne aus dem identischen 3D-Netz ableiten.
-// Z-Puffer mit vier Abtastungen pro Bildpunkt, acht Ansichten pro Baumart.
+// Z-Puffer mit vier Abtastungen pro Bildpunkt, zwölf Ansichten pro Baumart.
 namespace Kronen{
 using Pixel=uint32_t;
 using Trio=array<float,3>;
@@ -65,26 +65,39 @@ struct Sample{
  float u,v;
  float r,g,b;
 };
-constexpr int S=320,N=S*2;
+constexpr int S=384,N=S*2,Cols=4,Rows=3,Views=Cols*Rows;
 inline int channel(float c){return clamp(int(c+.5f),0,255);}
 void atlas(const string& title,const vector<Set>& parts){
- vector<Pixel> dst(S*4*S*2,0);
+ vector<Pixel> dst(S*Cols*S*Rows,0);
  bool gold=title=="ginkgo";
- for(int frame=0;frame<8;++frame){
+ for(int frame=0;frame<Views;++frame){
   vector<float> depth(N*N,-100);
   vector<Pixel> raster(N*N,0);
-  float ca=cos(tau*frame/8.),sa=sin(tau*frame/8.);
+  float ca=cos(tau*frame/Views),sa=sin(tau*frame/Views);
   for(auto& set:parts){
    vector<Sample> values;values.reserve(set.points.size());
    for(auto& p:set.points){
     auto [x,y,z]=p.pos;
     const auto& n=p.normal;
-    float t=.772f+.164f*n[1]+.102f*(n[0]*sa+n[2]*ca)+.047f*min(1.f,y);
-    if(set.leaf)t=(.91f+.25f*n[1]+.12f*(n[0]*sa+n[2]*ca))*p.color[3];
-    float rr=set.leaf?(gold?.695f:1.04f):1.f;
-    float gg=set.leaf?(gold?.861f:1.126f):1.f;
-    values.push_back({(.5f+(x*ca-z*sa)/12.f)*N,(11.81f-y)*N/12.f,x*sa+z*ca,p.uv[0],p.uv[1],
-      t*rr,t*gg,t*1.022f});
+    float dir=n[0]*sa+n[2]*ca;
+    float t=.58f+.123f*n[1]+.078f*dir;
+    float r=t*p.color[0],g=t*p.color[1],b=t*p.color[2];
+    if(set.leaf){
+     float light=sqrt(clamp(p.param[0],.0f,1.f));
+     float upper=clamp(p.param[1],.0f,1.f);
+     t=(.42f+.66f*light)*(.88f+.12f*upper)*(.938f+.117f*n[1]+.043f*dir);
+     r=t*(gold?.658f:1.027f);
+     g=t*(gold?.778f:1.079f);
+     b=t*(gold?.778f:1.212f);
+    }
+    // Der Betrachter steht unter den Kronen. Eine perspektivische
+    // Projektion vermeidet von unten sichtbare, abgeschnittene Äste.
+    float depth=x*sa+z*ca;
+    float ratio=19.45f/(19.45f-depth);
+    float sx=(x*ca-z*sa)*ratio;
+    float sy=1.61f+(y-1.61f)*ratio;
+    values.push_back({(.5f+sx/13.f)*N,(12.65f-sy)*N/13.f,depth,
+      p.uv[0],p.uv[1],r,g,b});
    }
    for(size_t j=0;j<set.faces.size();j+=3){
     auto a=values.at(set.faces[j]),b=values.at(set.faces[j+1]),c=values.at(set.faces[j+2]);
@@ -102,7 +115,7 @@ void atlas(const string& title,const vector<Set>& parts){
      float d=a.z*wa+b.z*wb+c.z*wc;
      if(d<depth[k])continue;
      Pixel p=set.tex->at(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v);
-     if((p>>24)<100)continue;
+     if((p>>24)<118)continue;
      int r=channel((wa*a.r+wb*b.r+wc*c.r)*((p>>16)&255));
      int g=channel((wa*a.g+wb*b.g+wc*c.g)*((p>>8)&255));
      int l=channel((wa*a.b+wb*b.b+wc*c.b)*(p&255));
@@ -129,7 +142,17 @@ void atlas(const string& title,const vector<Set>& parts){
    for(int d:{-1,1,-4*S,4*S})if(src[i+d]){dst[i]=src[i+d]&0xffffff;break;}
   }
  }
- Bitmap image(4*S,2*S,S*16,PixelFormat32bppARGB,(BYTE*)dst.data());
+ // Maximaler Platzbedarf pro Zeile für den eng anliegenden Godot-Umriss.
+ array<int,17> span{};
+ for(int y=0;y<S*Rows;y++)for(int x=0;x<S*Cols;x++){
+  if(!(dst[y*S*Cols+x]>>24))continue;
+  int row=(y%S)*16/S;
+  int extent=2+int(ceil(abs((x%S+.5f)/S-.5f)*100.f));
+  span[row]=max(span[row],extent);
+  span[row+1]=max(span[row+1],extent);
+ }
+ cout<<title;for(auto u:span)cout<<" "<<max(2,u);cout<<"\n";
+ Bitmap image(Cols*S,Rows*S,S*4*Cols,PixelFormat32bppARGB,(BYTE*)dst.data());
  wstring path=L"art/krone_"+wstring(title.begin(),title.end())+L".png";
  if(image.Save(path.c_str(),&png,nullptr)!=Ok)throw runtime_error("Baumansicht schreiben");
 }
